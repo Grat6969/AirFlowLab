@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><body><pre id="o"></pre>
+<script type="module">
+import { normalizeScenario, buildGrid, KIND } from '/airflow_lab/web/js/scenario.js';
+import { initGPU, Solver } from '/airflow_lab/web/js/solver.js';
+import { bodyParams, heatBalance, partAirFrom } from '/airflow_lab/web/js/comfort.js';
+const log = (...a) => { document.getElementById('o').textContent += a.join(' ') + '\n'; console.log(a.join(' ')); };
+window.run = async (scenJson, dx, steps, every) => {
+  const cat = await (await fetch('/airflow_lab/web/catalog.json')).json();
+  const scen = normalizeScenario(scenJson, cat);
+  const grid = buildGrid(scen, cat, dx);
+  log('grid', grid.nx, grid.ny, grid.nz, grid.n, 'objs', grid.objs.length, 'warn', grid.warnings.join('|'));
+  log('you cells', grid.bodies[0].cells, 'near', grid.bodies[0].near.length, JSON.stringify(grid.bodies[0].parts.map(p=>[p.faces,p.exposed])));
+  const gpu = await initGPU();
+  const s = new Solver(gpu, grid, scen, cat, bodyParams(grid, cat));
+  log('dt', s.dt.toExponential(3), 'velScale', s.velScale.toFixed(2), 'tau0', s.params.tau0.toFixed(5), 'tauG0', s.params.tauG0.toFixed(5));
+  const out = [];
+  for (let k = 0; k < steps; k += every) {
+    s.step(every);
+    const { data } = await s.sample();
+    let vmax = 0, tsum = 0, tmin = 1e9, tmax = -1e9, nan = 0, cnt = 0;
+    for (let q = s.roomSlice[0]; q < s.roomSlice[1]; q++) { const v = data[4*q], t = data[4*q+1]; if (!isFinite(v) || !isFinite(t)) { nan++; continue; } vmax = Math.max(vmax, v); tsum += t; cnt++; tmin = Math.min(tmin,t); tmax=Math.max(tmax,t); }
+    const pa = partAirFrom(data, s.bodySlices[0], grid, 0);
+    const hb = heatBalance(grid.bodies[0], pa, scen.room, cat);
+    let Wsum = 0; let vm=0, vz=0, cn=0; for (let q = s.bodySlices[0][0]; q < s.bodySlices[0][1]; q++) { vm=Math.max(vm,data[4*q]); vz+=data[4*q+3]; cn++; }
+    log('near vmax', vm.toFixed(4), 'mean vy', (vz/cn).toFixed(4), 'parts', JSON.stringify(pa.map(a=>a&&[a.speed.toFixed(4),a.temp.toFixed(2)]))); for (let q = s.bodySlices[0][0]; q < s.bodySlices[0][1]; q++) Wsum += data[4*q+2];
+    const r = { t: s.time.toFixed(2), vmax: vmax.toFixed(2), tmean: (tsum/cnt).toFixed(2), tmin: tmin.toFixed(2), tmax: tmax.toFixed(2), nan, skinV: hb.air_speed_at_skin.toFixed(2), skinT: hb.air_temp_at_skin.toFixed(2), conv: hb.convection_w.toFixed(1), Wgpu: Wsum.toFixed(1), w: hb.wettedness.toFixed(2) };
+    log(JSON.stringify(r)); out.push(r);
+  }
+  return out;
+};
+window.ready = true;
+</script>

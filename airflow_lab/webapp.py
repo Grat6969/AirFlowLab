@@ -1,0 +1,229 @@
+"""The running app: local server, the window, a queue of simulation jobs
+from Claude, and shutting down once nothing needs it."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+import threading
+import time
+from logging.handlers import RotatingFileHandler
+from typing import Dict, Optional
+
+from . import APP_NAME, __version__
+from .paths import config_dir
+from .scenario import normalize, presets
+from .server import Server, hello
+from .store import Store, summary
+from .updater import Updater
+from .window import open_window
+
+log = logging.getLogger(__name__)
+
+PREFERRED_PORT = 47815
+PAGE_TIMEOUT = 8.0  # seconds without a poll before the window counts as closed
+IDLE_EXIT = 240.0  # quit this long after the window closes, when no job waits
+
+
+def setup_logging() -> None:
+    path = config_dir() / "airflowlab.log"
+    handler = RotatingFileHandler(path, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+
+
+def server_info_path():
+    return config_dir() / "server.json"
+
+
+def read_server_info() -> Optional[dict]:
+    try:
+        info = json.loads(server_info_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict) or not hello(int(info.get("port") or 0)):
+        return None
+    return info
+
+
+class AppContext:
+    def __init__(self) -> None:
+        self.store = Store()
+        self.updater = Updater()
+        self.jobs: Dict[str, dict] = {}
+        self.lock = threading.Lock()
+        self.last_page = 0.0
+        self.last_activity = time.time()
+        self.started = time.time()
+        self.server: Optional[Server] = None
+        self.quit = threading.Event()
+        self._window_opened_at = 0.0
+        self.restart_after = False
+
+    # -- state for the page --
+    def state(self) -> dict:
+        return {
+            "version": __version__, "app": APP_NAME, "scenario": self.store.scenario(),
+            "scenarioRev": self._scenario_rev(), "results": self.store.results(),
+        }
+
+    def _scenario_rev(self) -> float:
+        try:
+            return self.store.scenario_path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def presets(self) -> list:
+        return [{"name": p["name"], "description": p["description"], "scenario": normalize(p["scenario"])[0]} for p in presets()]
+
+    def save_scenario(self, s) -> dict:
+        saved = self.store.save_scenario(s)
+        return {"scenario": saved, "scenarioRev": self._scenario_rev()}
+
+    def poll(self) -> dict:
+        """The window asks every second: is there a job, did the room change?"""
+        self.last_page = time.time()
+        job = None
+        with self.lock:
+            for j in self.jobs.values():
+                if j["status"] == "queued":
+                    j["status"] = "running"
+                    j["started"] = time.time()
+                    job = {k: j[k] for k in ("id", "scenario", "seconds", "average", "label", "quality")}
+                    break
+        return {"job": job, "scenarioRev": self._scenario_rev()}
+
+    # -- jobs from Claude --
+    def queue_job(self, body: dict) -> dict:
+        self.last_activity = time.time()
+        scen = body.get("scenario")
+        problems = []
+        if scen is None:
+            scen = self.store.scenario()
+        else:
+            scen, problems = normalize(scen)
+        seconds = float(body.get("seconds") or 40)
+        seconds = min(600.0, max(5.0, seconds))
+        average = float(body.get("average") or min(15.0, seconds / 3))
+        quality = body.get("quality") or scen["sim"]["quality"]
+        if quality not in ("fast", "balanced", "detailed", "ultra"):
+            raise ValueError("quality must be fast, balanced, detailed or ultra")
+        jid = "j" + str(int(time.time() * 1000)) + os.urandom(2).hex()
+        with self.lock:
+            self.jobs[jid] = {
+                "id": jid, "status": "queued", "scenario": scen, "seconds": seconds, "average": min(average, seconds),
+                "label": str(body.get("label") or scen.get("name") or "Run")[:80], "quality": quality,
+                "created": time.time(), "progress": 0.0, "message": "Waiting for the app window", "problems": problems,
+            }
+        if time.time() - self.last_page > PAGE_TIMEOUT:
+            self.open_window()
+        return {"id": jid, "status": "queued", "problems": problems}
+
+    def job_status(self, jid: str) -> dict:
+        self.last_activity = time.time()
+        with self.lock:
+            j = self.jobs.get(jid)
+            if not j:
+                raise KeyError(f"no job {jid}")
+            out = {k: j.get(k) for k in ("id", "status", "progress", "message", "label", "error", "problems", "result_id")}
+        if out["status"] == "queued" and time.time() - self.last_page > PAGE_TIMEOUT and time.time() - self._window_opened_at > 30:
+            self.open_window()
+        if out.get("result_id"):
+            out["result"] = self.store.result(out["result_id"])
+        return out
+
+    def job_progress(self, jid: str, body: dict) -> dict:
+        self.last_page = time.time()
+        with self.lock:
+            j = self.jobs.get(jid)
+            if j:
+                j["progress"] = float(body.get("progress") or 0)
+                j["message"] = str(body.get("message") or "")[:200]
+        return {"ok": bool(j)}
+
+    def job_done(self, jid: str, body: dict) -> dict:
+        self.last_page = time.time()
+        rid = None
+        if body.get("result"):
+            res = body["result"]
+            res["job"] = jid
+            rid = self.store.save_result(res)["id"]
+        with self.lock:
+            j = self.jobs.get(jid)
+            if j:
+                j["status"] = "done" if rid else "error"
+                j["error"] = body.get("error")
+                j["result_id"] = rid
+                j["progress"] = 1.0
+        return {"ok": True, "result_id": rid}
+
+    def busy(self) -> bool:
+        with self.lock:
+            return any(j["status"] in ("queued", "running") for j in self.jobs.values())
+
+    # -- window / lifecycle --
+    def open_window(self) -> None:
+        if self.server:
+            self._window_opened_at = time.time()
+            how = open_window(self.server.url)
+            log.info("Opened the window (%s)", how)
+
+    def apply_update(self) -> dict:
+        self.updater.apply()
+        self.restart_after = True
+
+        def later():
+            time.sleep(1.0)  # let this answer reach the window first
+            self.quit.set()
+
+        threading.Thread(target=later, daemon=True).start()
+        return {"ok": True, "message": "Updated. Restarting..."}
+
+    def watchdog(self) -> None:
+        while not self.quit.wait(5):
+            now = time.time()
+            page_gone = now - self.last_page > IDLE_EXIT if self.last_page else now - self.started > IDLE_EXIT
+            if page_gone and not self.busy() and now - self.last_activity > IDLE_EXIT:
+                log.info("Window closed and nothing waiting: quitting")
+                self.quit.set()
+
+
+def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
+    setup_logging()
+    running = read_server_info()
+    if running:
+        if open_on_start:
+            open_window(running["url"])
+        return 0
+    ctx = AppContext()
+    server = Server(ctx, port=port if port is not None else PREFERRED_PORT)
+    ctx.server = server
+    server.start()
+    info = {"port": server.port, "token": server.token, "url": server.url, "pid": os.getpid(), "version": __version__}
+    tmp = server_info_path().with_suffix(".tmp")
+    tmp.write_text(json.dumps(info), encoding="utf-8")
+    os.replace(tmp, server_info_path())
+    if open_on_start:
+        ctx.open_window()
+    threading.Thread(target=ctx.watchdog, daemon=True).start()
+    try:
+        ctx.quit.wait()
+    except KeyboardInterrupt:
+        pass
+    try:
+        if json.loads(server_info_path().read_text(encoding="utf-8")).get("pid") == os.getpid():
+            server_info_path().unlink()
+    except (OSError, ValueError):
+        pass
+    server.stop()
+    if ctx.restart_after:
+        ctx.updater.restart([])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

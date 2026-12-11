@@ -1,0 +1,145 @@
+name: Release
+
+# Builds the Windows downloads (the app plus its own copy of Python, so there's
+# nothing else to install) and publishes them as a GitHub release whenever the
+# version number in airflow_lab/__init__.py changes on the default branch.
+#   - AirflowLabSetup.exe       (one-click installer; the main download)
+#   - AirflowLab-windows.zip    (portable: unzip and run run.bat)
+# Fixed names, so these links always get the newest:
+# https://github.com/<owner>/<repo>/releases/latest/download/AirflowLabSetup.exe
+
+on:
+  push:
+    paths:
+      - "airflow_lab/__init__.py"
+      - ".github/workflows/release.yml"
+      - "installer/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - run: python -m pytest -q
+
+  release:
+    needs: test
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = python -c "import airflow_lab; print(airflow_lab.__version__)"
+          gh release view "v$version" --repo "${{ github.repository }}" *> $null
+          $released = $LASTEXITCODE -eq 0
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "released=$released" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $version, already released: $released"
+          exit 0
+
+      - name: Build AirflowLab-windows.zip
+        if: steps.version.outputs.released != 'True'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $PWD 'dist'
+          $app = Join-Path $out 'AirflowLab'
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Get-ChildItem -Force | Where-Object { $_.Name -notin '.git', '.github', 'tests', 'docs', 'dist', 'pytest.ini', '.gitignore' } |
+            Copy-Item -Destination $app -Recurse
+          # Python: the official python.org build, trimmed to what the app uses.
+          $pyHome = Split-Path (Get-Command python).Source
+          $py = Join-Path $app 'python'
+          Copy-Item $pyHome $py -Recurse
+          Remove-Item (Join-Path $py 'python-*.exe') -Force -ErrorAction SilentlyContinue
+          foreach ($sub in 'Doc', 'include', 'libs', 'Scripts', 'Tools', 'share', 'NEWS.txt', 'tcl', 'Lib\test', 'Lib\idlelib', 'Lib\turtledemo', 'Lib\tkinter', 'Lib\ensurepip', 'Lib\lib2to3', 'Lib\pydoc_data', 'DLLs\_test*.pyd', 'DLLs\xxlimited*.pyd', 'DLLs\_tkinter.pyd', 'DLLs\tcl*.dll', 'DLLs\tk*.dll') {
+            Remove-Item (Join-Path $py $sub) -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem (Join-Path $py 'Lib\site-packages') |
+            Where-Object { $_.Name -ne 'pip' -and $_.Name -notlike 'pip-*.dist-info' -and $_.Name -ne 'README.txt' } |
+            Remove-Item -Recurse -Force
+          # A ._pth file makes this Python ignore any other Python on the PC and
+          # puts the app folder on its path.
+          $tag = & "$py\python.exe" -c "import sys; print('%d%d' % sys.version_info[:2])"
+          Set-Content -Encoding ascii (Join-Path $py "python$tag._pth") '.', 'Lib', 'DLLs', '..', 'import site'
+          Copy-Item 'installer\airflowlab.ico' (Join-Path $app 'airflowlab.ico')
+          Compress-Archive -Path $app -DestinationPath (Join-Path $out 'AirflowLab-windows.zip') -CompressionLevel Optimal
+          Get-Item (Join-Path $out 'AirflowLab-windows.zip') | Format-Table Name, Length
+
+      - name: Build AirflowLabSetup.exe
+        if: steps.version.outputs.released != 'True'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE) { throw 'Installing Inno Setup failed' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.version }}" installer\airflowlab.iss
+          if ($LASTEXITCODE) { throw 'Compiling the installer failed' }
+
+      - name: Check the download works on a clean PC
+        if: steps.version.outputs.released != 'True'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = Join-Path $env:RUNNER_TEMP 'unzipped'
+          Expand-Archive dist\AirflowLab-windows.zip $test
+          $exe = Join-Path $test 'AirflowLab\python\python.exe'
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $env:PYTHONPATH = 'C:\nowhere'
+          Push-Location $env:RUNNER_TEMP
+          & $exe -c "import airflow_lab, airflow_lab.webapp, airflow_lab.mcp, sys; assert 'unzipped' in airflow_lab.__file__; print(airflow_lab.__version__, sys.prefix)"
+          if ($LASTEXITCODE) { throw 'The bundled app failed to import' }
+          & $exe -m airflow_lab --version
+          if ($LASTEXITCODE) { throw 'python -m airflow_lab failed' }
+          Pop-Location
+          $instdir = Join-Path $env:RUNNER_TEMP 'installed'
+          Start-Process -FilePath dist\AirflowLabSetup.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',"/DIR=$instdir"
+          foreach ($f in 'python\pythonw.exe', 'airflow_lab\__init__.py', 'airflow_lab\web\index.html', 'airflowlab.ico') {
+            if (-not (Test-Path (Join-Path $instdir $f))) { throw "Installer did not place $f" }
+          }
+          # The Claude Desktop tool answers the way Claude Desktop will ask
+          Push-Location $instdir
+          $msgs = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' + "`n" + '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+          $reply = $msgs | & "$instdir\python\python.exe" -m airflow_lab mcp
+          if (-not ($reply -match 'run_simulation')) { throw "MCP server did not list its tools: $reply" }
+          Pop-Location
+          Write-Host 'Installer verified.'
+
+      - name: Publish the release
+        if: steps.version.outputs.released != 'True'
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $notes = @"
+          **Download ``AirflowLabSetup.exe`` below and run it.** It installs AirflowLab with its own Python and adds a Start Menu shortcut.
+
+          Windows may say "Windows protected your PC" (the installer isn't signed): click **More info**, then **Run anyway**.
+
+          Already have AirflowLab? Press **Check for updates** on its About tab, or run the new installer over the top. Your rooms and results are kept.
+          "@
+          $notes = ($notes -split "`n" | ForEach-Object { $_.Trim() }) -join "`n"
+          gh release create "v$version" dist\AirflowLabSetup.exe dist\AirflowLab-windows.zip --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "AirflowLab $version" --notes $notes
+          if ($LASTEXITCODE) { throw 'Creating the release failed' }
