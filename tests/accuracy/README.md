@@ -13,6 +13,7 @@ node jet.mjs         # round jet into still air
 node door.mjs        # warm and cold air trading places through a doorway
 node device.mjs pedfan   # any fan, AC, heater or PC: speed, flow, push and heat balance
 node flush.mjs       # toilet plume against the laser measurements of Crimaldi et al. (2022)
+node leak.mjs        # a thin sheet (balloon fabric) must not let air through its corners
 ```
 
 Tests use the CPU twin unless `GPU=1` is set. Without a graphics card they take a few minutes each.

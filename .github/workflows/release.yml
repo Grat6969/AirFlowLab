@@ -141,5 +141,9 @@ jobs:
           Already have AirflowLab? Press **Check for updates** on its About tab, or run the new installer over the top. Your rooms and results are kept.
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_.Trim() }) -join "`n"
-          gh release create "v$version" dist\AirflowLabSetup.exe dist\AirflowLab-windows.zip --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "AirflowLab $version" --notes $notes
+          # what's new, from CHANGELOG.md
+          $log = Get-Content CHANGELOG.md -Raw -Encoding utf8
+          if ($log -match "(?ms)^## $([regex]::Escape($version))\r?\n(.*?)(?=^## |\z)") { $notes = $notes + "`n`n### What's new`n`n" + $Matches[1].Trim() }
+          [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes)
+          gh release create "v$version" dist\AirflowLabSetup.exe dist\AirflowLab-windows.zip --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "AirflowLab $version" --notes-file notes.md
           if ($LASTEXITCODE) { throw 'Creating the release failed' }
