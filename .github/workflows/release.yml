@@ -117,14 +117,14 @@ jobs:
           Pop-Location
           $instdir = Join-Path $env:RUNNER_TEMP 'installed'
           Start-Process -FilePath dist\AirflowLabSetup.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=',"/DIR=$instdir"
-          foreach ($f in 'python\pythonw.exe', 'airflow_lab\__init__.py', 'airflow_lab\web\index.html', 'airflowlab.ico') {
+          foreach ($f in 'python\pythonw.exe', 'airflow_lab\__init__.py', 'airflow_lab\web\index.html', 'airflow_lab\web\studio.html', 'airflow_lab\web\js\studio\app.js', 'airflow_lab\web\clip_ideas.json', 'airflow_lab\web\fonts\rubik-latin-800-normal.woff2', 'airflowlab.ico') {
             if (-not (Test-Path (Join-Path $instdir $f))) { throw "Installer did not place $f" }
           }
           # The Claude Desktop tool answers the way Claude Desktop will ask
           Push-Location $instdir
           $msgs = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' + "`n" + '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
           $reply = $msgs | & "$instdir\python\python.exe" -m airflow_lab mcp
-          if (-not ($reply -match 'run_simulation')) { throw "MCP server did not list its tools: $reply" }
+          if (-not ($reply -match 'run_simulation') -or -not ($reply -match 'make_clip')) { throw "MCP server did not list its tools: $reply" }
           Pop-Location
           Write-Host 'Installer verified.'
 

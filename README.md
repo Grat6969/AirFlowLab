@@ -24,6 +24,43 @@ run the installer and start AirflowLab from the Start menu. Nothing else to inst
 - **Views**: air speed or temperature, on movable slices through the room, with particles that follow the flow.
   Save any view as a picture.
 
+## Clip Studio: videos for TikTok, Reels and Shorts
+
+Press **Clip Studio** at the top. It makes short comparison videos out of the same kind of simulation: is the AC still
+any use with a cow in the living room, how much breeze does a shark block, which furniture is the most aerodynamic.
+
+1. **Ideas**: 28 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
+2. **Things**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
+   plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans).
+3. **Compare** up to four versions side by side. Change one thing per side.
+4. **Draft preview**, then **Double-check the numbers**: it runs two detail levels and says whether the result holds.
+5. **Make the video**: 1080 x 1920 (or 4:5, square, 16:9), 30 or 60 fps, H.264, with the title, timer, color scale, numbers and
+   result on it. Everything important stays clear of the buttons the apps draw on top. Queue several and walk away.
+6. **Post**: a caption with hashtags, a first comment that lists the setup and what was left out, the upload pages, or a QR code
+   to get the video on your phone. **Part 2** starts the follow-up.
+
+Videos are saved in `Videos\AirflowLab`. They are yours to post.
+
+### How far to trust a clip
+
+Real sizes, real watts, real fan speeds and full 3D air for every clip. The result card uses an average, not a lucky moment, and it says
+"too close to call" when the gap is smaller than the noise. The same solver, run on cases that were measured in labs:
+
+| Test | Lab | Here |
+|---|---|---|
+| Drag of a cube | 1.05 | 1.03 |
+| Drag of a flat square plate | 1.17 | 1.02 |
+| Drag of a 1 m ball at 60 mph | 0.07 to 0.5, depending on speed and roughness | 0.21 |
+| Drag of a smooth car-like body (Ahmed body, 25° back) | 0.29 | 0.54 (reads high) |
+| Air 1.5 m above a 1 kW heater | 0.86 m/s and 10.3°C warmer | 0.73 m/s and 10.3°C warmer |
+| Jet of air, 12 widths from its nozzle | 2.5 to 3.7 m/s | 2.4 m/s |
+| Air trading places through an open door, 20°C apart | 0.35 to 0.42 m³/s | 0.41 to 0.46 m³/s |
+| 40 cm pedestal fan on high, 1.2 m away | 2.1 to 3.3 m/s (fan labels) | 2.9 m/s |
+| 12,000 BTU/h window AC, heat taken out of the room | 39.1 kJ | 38.8 kJ |
+
+So trust which side wins and the rough size of the gap. Don't trust the last digit, and don't read car-like drag as the real car's number.
+Heat that radiates from fires and heaters isn't in the air temperature, and water drops, dust and melting aren't simulated.
+
 ## Let Claude run it
 
 On the **Claude** tab, press **Add AirflowLab to Claude Desktop**, then quit Claude Desktop fully (tray icon >
@@ -37,9 +74,12 @@ Quit) and open it again. Claude gets these tools:
 | `run_simulation` | Runs a room on your GPU (opens the app if needed) and returns the heat balance |
 | `check_simulation` | Keeps waiting on a long run |
 | `list_results` / `get_result` / `compare_results` | Saved results, driest first |
+| `clip_guide` / `list_clip_ideas` | How a Clip Studio clip is described, and the ready-made ones |
+| `make_clip` / `check_clip` | Makes a video in Clip Studio and shows Claude the result card |
 
 Then ask something like: *"Use AirflowLab. I sweat in bed at night. Try a box fan at the foot of the bed, a
-ceiling fan and a pedestal fan oscillating, and tell me which keeps me driest."*
+ceiling fan and a pedestal fan oscillating, and tell me which keeps me driest."* Or: *"Make me an AirflowLab clip about a
+moose blocking a ceiling fan."*
 
 No Claude Desktop? **Save "Ask Claude" file** writes your room and recent results into one Markdown file
 to drop into any Claude chat. Claude can send back an edited room as JSON; paste it on the Claude tab.

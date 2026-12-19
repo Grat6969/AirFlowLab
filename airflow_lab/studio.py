@@ -29,7 +29,7 @@ SHARE_SECONDS = 20 * 60
 MODEL_KINDS = (".stl", ".obj", ".ply", ".glb")
 KINDS = {"mp4": "video/mp4", "jpg": "image/jpeg"}
 SETTINGS = {"handle": str, "tags": str, "units": str, "format": str, "fps": (int, float), "speed": (int, float),
-            "music": (int, float), "voice": (int, float), "wind": (int, float)}
+            "music": (int, float), "voice": (int, float), "wind": (int, float), "chime": (int, float)}
 
 
 def videos_dir() -> Path:
