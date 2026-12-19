@@ -31,12 +31,14 @@ any use with a cow in the living room, how much breeze does a shark block, which
 
 1. **Ideas**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
 2. **Things**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
-   plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans).
+   plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans). Drag anything right in the picture: things, people,
+   windows, doors and the point where the air is measured. The yellow dot turns, the arrow lifts. **Live air** shows what it does while you move it.
 3. **Compare** up to four versions side by side. Change one thing per side.
-4. **Draft preview**, then **Double-check the numbers**: it runs two detail levels and says whether the result holds.
-5. **Make the video**: 1080 x 1920 (or 4:5, square, 16:9), 30 or 60 fps, H.264, with the title, timer, color scale, numbers and
+4. **Show** the air of the whole room (colored haze and up to 50,000 particles) or one sheet cut through it.
+5. **Draft preview**, then **Double-check the numbers**: it runs two detail levels and says whether the result holds.
+6. **Make the video**: 1080 x 1920 (or 4:5, square, 16:9), 30 or 60 fps, H.264, with the title, timer, color scale, numbers and
    result on it. Everything important stays clear of the buttons the apps draw on top. Queue several and walk away.
-6. **Post**: a caption with hashtags, a first comment that lists the setup and what was left out, the upload pages, or a QR code
+7. **Post**: a caption with hashtags, a first comment that lists the setup and what was left out, the upload pages, or a QR code
    to get the video on your phone. **Part 2** starts the follow-up.
 
 Videos are saved in `Videos\AirflowLab`. They are yours to post.
