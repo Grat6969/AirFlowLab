@@ -41,12 +41,18 @@ export const IDEAS = [
     things: [{ id: 'fan', what: 'pedfan', at: [4.5, 2], turn: 270, opts: { height: 1 } }, { id: 'bed', what: 'bed', at: [1.3, 2], turn: 90 }, you([1.25, 2], { on: 'bed', turn: 90, opts: { pose: 'lie' } }), { id: 'shark', what: 'shark', at: [3.35, 2], y: 0.55, turn: 0, size: 0.6 }, { id: 'shelf', what: 'bookshelf', at: [3.9, 0.2] }],
     sides: [{ label: 'No shark', change: { shark: { hide: true } } }, { label: 'Shark' }],
     show: { what: 'speed' }, measure: { what: 'speed', at: 'you', say: 'breeze on your face', best: 'high', radius: 0.25 }, time: { run: 20, clip: 10 } } },
+  { id: 'elephant-fan', group: 'Wrong room', scene: {
+    title: 'An elephant is standing under the fan', question: 'Any breeze left for me?',
+    place: { type: 'room', size: [7.4, 4.8, 6], air: 27, floor: 'wood' },
+    things: [{ id: 'fan', what: 'ceilfan', at: [3.4, 3], opts: { size: 1.8 } }, { id: 'ele', what: 'elephant', at: [3.4, 2.7], turn: 0 }, { id: 'chair', what: 'chair', at: [5.35, 3], turn: 270 }, seated('chair', [5.35, 3], 270), { id: 'shelf', what: 'bookshelf', at: [1.4, 0.2] }, { id: 'tv', what: 'tv', at: [4.6, 0.35] }],
+    sides: [{ label: 'No elephant', change: { ele: { hide: true } } }, { label: 'Elephant' }],
+    show: { what: 'speed' }, measure: { what: 'speed', at: 'you', say: 'breeze on your face', best: 'high', radius: 0.25 }, time: { run: 30, clip: 11 } } },
   { id: 'ufo-yard', group: 'Wrong room', scene: {
     title: 'A UFO is landing in the backyard', question: 'How windy is it where you stand?',
     place: { type: 'outdoors', size: [16, 11, 14], air: 20, floor: 'grass' },
     things: [{ id: 'ufo', what: 'ufo', at: [0, 0], y: 7, opts: { thrust: 20 } }, you([-4, 0], { turn: 90 }), { id: 'dog', what: 'dog', at: [4.5, 1], turn: 250 }, { id: 'grill', what: 'bbq', at: [3.4, -2.6], opts: { lid: 'closed', watts: 500 }, hide: true }, { id: 'chair', what: 'chair', at: [-3.2, 2.4], turn: 120 }],
     sides: [{ label: '23 ft up' }, { label: '5 ft up', change: { ufo: { y: 1.5 } } }],
-    show: { what: 'speed' }, measure: { what: 'speed', at: 'you', say: 'wind at your face', best: 'none', radius: 0.4 }, time: { run: 10, clip: 10 } } },
+    show: { what: 'speed' }, measure: { what: 'speed', at: [-3.6, 0.35, 0], say: 'wind at your shins', best: 'none', radius: 0.3 }, time: { run: 10, clip: 10 } } },
   // ---------------------------------------------------------------- wind tunnel
   { id: 'spherical-cow', group: 'Wind tunnel', scene: {
     title: 'Assume a spherical cow', question: 'Physics class vs a real cow at 60 mph',
@@ -105,7 +111,7 @@ export const IDEAS = [
     title: 'Your truck is 140°F inside', question: 'Which windows cool it fastest?',
     place: { type: 'outdoors', wind: 1.6, air: 35, floor: 'concrete', size: [9.6, 4.2, 5.4] }, things: [{ id: 'truck', what: 'pickup', at: [0, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#b23a32' } }],
     sides: [{ label: 'Driver only' }, { label: 'Both fronts', change: { truck: { opts: { windows: 'front' } } } }, { label: 'Opposite corners', change: { truck: { opts: { windows: 'cross' } } } }, { label: 'All four', change: { truck: { opts: { windows: 'all' } } } }],
-    show: { what: 'heat', range: [35, 60], slice: { axis: 'z', at: 0.42 } }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, detail: 'best', note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
+    show: { what: 'heat', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, detail: 'best', note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
   { id: 'xmas-fireplace', group: 'Real answers', scene: {
     title: 'Christmas tree by the fireplace?', question: 'How hot does the top of the tree get',
     place: { type: 'room', size: [5.4, 2.7, 4], air: 21, floor: 'wood' },
@@ -148,16 +154,6 @@ export const IDEAS = [
     place: { type: 'outdoors', wind: 1.2, air: 12, floor: 'grass', size: [8.5, 5, 5] }, things: [{ id: 'fire', what: 'campfire', at: [-0.4, 0], opts: { watts: 12000 } }, { id: 'chair', what: 'chair', at: [-1.8, 0], turn: 90 }, seated('chair', [-1.8, 0], 90)],
     sides: [{ label: 'Upwind' }, { label: 'Downwind', change: { chair: { at: [1.1, 0], turn: 270 }, you: { at: [1.1, 0], turn: 270 } } }, { label: 'Off to the side', change: { chair: { at: [-0.4, 1.5], turn: 180 }, you: { at: [-0.4, 1.5], turn: 180 } } }],
     show: { what: 'smoke', range: [0, 0.12] }, measure: { what: 'smoke', at: 'you', say: 'smoke in your face', best: 'low' }, time: { run: 30, clip: 12 } } },
-  { id: 'porta-pipe', group: 'Fire and smoke', scene: {
-    title: 'What the pipe on a porta-potty does', question: 'Same smell, light breeze',
-    place: { type: 'outdoors', wind: 2.5, air: 28, floor: 'grass', size: [7.5, 4.8, 4] }, things: [{ id: 'loo', what: 'portapotty', at: [-0.8, 0], turn: 0, opts: { vent: false } }],
-    sides: [{ label: 'No pipe' }, { label: 'With pipe', change: { loo: { opts: { vent: true } } } }],
-    show: { what: 'smoke' }, measure: { what: 'smoke', at: [-0.8, 1.2, 0.1], radius: 0.2, say: 'smell at nose height', best: 'low' }, time: { run: 60, clip: 11 } } },
-  { id: 'balloon-flip', group: 'Fire and smoke', scene: {
-    title: 'Hot air balloon, upside down', question: 'How long does the heat stay in?',
-    place: { type: 'outdoors', air: 15, floor: 'grass', size: [34, 46, 30] }, things: [{ id: 'b', what: 'balloon', at: [0, 0], opts: { keep: false }, heat: null }],
-    sides: [{ label: 'Right side up' }, { label: 'Upside down', change: { b: { tip: 180, y: 21.4 } } }],
-    show: { what: 'heat', range: [15, 100], camera: { orbit: 16 } }, measure: { what: 'temp', at: [0, 10.7, 0], radius: 2, say: 'middle of the balloon', best: 'high' }, time: { run: 25, clip: 12 } } },
   { id: 'cooling-tower', group: 'Fire and smoke', scene: {
     title: 'Why cooling towers are so tall', question: 'Same warm air in the bottom',
     place: { type: 'outdoors', air: 12, floor: 'concrete', size: [230, 330, 230] }, things: [{ id: 'tower', what: 'coolingtower', at: [0, 0], opts: { height: 45, warm: 35 } }],

@@ -644,6 +644,111 @@
   }
  },
  {
+  "id": "elephant-fan",
+  "group": "Wrong room",
+  "scene": {
+   "title": "An elephant is standing under the fan",
+   "question": "Any breeze left for me?",
+   "place": {
+    "type": "room",
+    "size": [
+     7.4,
+     4.8,
+     6
+    ],
+    "air": 27,
+    "floor": "wood"
+   },
+   "things": [
+    {
+     "id": "fan",
+     "what": "ceilfan",
+     "at": [
+      3.4,
+      3
+     ],
+     "opts": {
+      "size": 1.8
+     }
+    },
+    {
+     "id": "ele",
+     "what": "elephant",
+     "at": [
+      3.4,
+      2.7
+     ],
+     "turn": 0
+    },
+    {
+     "id": "chair",
+     "what": "chair",
+     "at": [
+      5.35,
+      3
+     ],
+     "turn": 270
+    },
+    {
+     "id": "you",
+     "what": "person",
+     "at": [
+      5.35,
+      3
+     ],
+     "on": "chair",
+     "turn": 270,
+     "opts": {
+      "pose": "sit"
+     }
+    },
+    {
+     "id": "shelf",
+     "what": "bookshelf",
+     "at": [
+      1.4,
+      0.2
+     ]
+    },
+    {
+     "id": "tv",
+     "what": "tv",
+     "at": [
+      4.6,
+      0.35
+     ]
+    }
+   ],
+   "sides": [
+    {
+     "label": "No elephant",
+     "change": {
+      "ele": {
+       "hide": true
+      }
+     }
+    },
+    {
+     "label": "Elephant"
+    }
+   ],
+   "show": {
+    "what": "speed"
+   },
+   "measure": {
+    "what": "speed",
+    "at": "you",
+    "say": "breeze on your face",
+    "best": "high",
+    "radius": 0.25
+   },
+   "time": {
+    "run": 30,
+    "clip": 11
+   }
+  }
+ },
+ {
   "id": "ufo-yard",
   "group": "Wrong room",
   "scene": {
@@ -731,10 +836,14 @@
    },
    "measure": {
     "what": "speed",
-    "at": "you",
-    "say": "wind at your face",
+    "at": [
+     -3.6,
+     0.35,
+     0
+    ],
+    "say": "wind at your shins",
     "best": "none",
-    "radius": 0.4
+    "radius": 0.3
    },
    "time": {
     "run": 10,
@@ -1611,7 +1720,8 @@
     "slice": {
      "axis": "z",
      "at": 0.42
-    }
+    },
+    "cut": true
    },
    "measure": {
     "what": "temp",
@@ -2279,143 +2389,6 @@
    },
    "time": {
     "run": 30,
-    "clip": 12
-   }
-  }
- },
- {
-  "id": "porta-pipe",
-  "group": "Fire and smoke",
-  "scene": {
-   "title": "What the pipe on a porta-potty does",
-   "question": "Same smell, light breeze",
-   "place": {
-    "type": "outdoors",
-    "wind": 2.5,
-    "air": 28,
-    "floor": "grass",
-    "size": [
-     7.5,
-     4.8,
-     4
-    ]
-   },
-   "things": [
-    {
-     "id": "loo",
-     "what": "portapotty",
-     "at": [
-      -0.8,
-      0
-     ],
-     "turn": 0,
-     "opts": {
-      "vent": false
-     }
-    }
-   ],
-   "sides": [
-    {
-     "label": "No pipe"
-    },
-    {
-     "label": "With pipe",
-     "change": {
-      "loo": {
-       "opts": {
-        "vent": true
-       }
-      }
-     }
-    }
-   ],
-   "show": {
-    "what": "smoke"
-   },
-   "measure": {
-    "what": "smoke",
-    "at": [
-     -0.8,
-     1.2,
-     0.1
-    ],
-    "radius": 0.2,
-    "say": "smell at nose height",
-    "best": "low"
-   },
-   "time": {
-    "run": 60,
-    "clip": 11
-   }
-  }
- },
- {
-  "id": "balloon-flip",
-  "group": "Fire and smoke",
-  "scene": {
-   "title": "Hot air balloon, upside down",
-   "question": "How long does the heat stay in?",
-   "place": {
-    "type": "outdoors",
-    "air": 15,
-    "floor": "grass",
-    "size": [
-     34,
-     46,
-     30
-    ]
-   },
-   "things": [
-    {
-     "id": "b",
-     "what": "balloon",
-     "at": [
-      0,
-      0
-     ],
-     "opts": {
-      "keep": false
-     },
-     "heat": null
-    }
-   ],
-   "sides": [
-    {
-     "label": "Right side up"
-    },
-    {
-     "label": "Upside down",
-     "change": {
-      "b": {
-       "tip": 180,
-       "y": 21.4
-      }
-     }
-    }
-   ],
-   "show": {
-    "what": "heat",
-    "range": [
-     15,
-     100
-    ],
-    "camera": {
-     "orbit": 16
-    }
-   },
-   "measure": {
-    "what": "temp",
-    "at": [
-     0,
-     10.7,
-     0
-    ],
-    "radius": 2,
-    "say": "middle of the balloon",
-    "best": "high"
-   },
-   "time": {
-    "run": 25,
     "clip": 12
    }
   }

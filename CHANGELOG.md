@@ -4,7 +4,7 @@
 
 **Clip Studio**: make short airflow videos for TikTok, Reels and Shorts. Press Clip Studio at the top of the window.
 
-- 28 ready-made clips (a semi in the living room, a hot air balloon indoors, which furniture is the most aerodynamic) and 68 real-size objects, plus your own 3D models.
+- 27 ready-made clips (a semi in the living room, a hot air balloon indoors, which furniture is the most aerodynamic) and 68 real-size objects, plus your own 3D models.
 - Compare up to four versions side by side, preview a draft, double-check the numbers at two detail levels, then save a 1080 x 1920 video.
 - Title, timer, color scale, numbers and result are on the video, clear of the buttons the apps draw on top.
 - Caption, hashtags, a first comment with the setup, upload pages, a QR code for your phone, a queue, and Part 2 follow-ups.

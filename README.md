@@ -29,7 +29,7 @@ run the installer and start AirflowLab from the Start menu. Nothing else to inst
 Press **Clip Studio** at the top. It makes short comparison videos out of the same kind of simulation: is the AC still
 any use with a cow in the living room, how much breeze does a shark block, which furniture is the most aerodynamic.
 
-1. **Ideas**: 28 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
+1. **Ideas**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
 2. **Things**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
    plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans).
 3. **Compare** up to four versions side by side. Change one thing per side.
