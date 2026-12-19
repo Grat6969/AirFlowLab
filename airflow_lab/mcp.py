@@ -280,7 +280,7 @@ def _clip_text(info: dict, clip: dict) -> str:
         keep.update({k: v.get(k) for k in ("mp4", "caption", "pinned") if v.get(k)})
     except Exception:
         pass
-    return json.dumps(keep, indent=1, default=str)
+    return json.dumps(keep, indent=1, default=str, ensure_ascii=False)
 
 
 def tool_make_clip(store: Store, args: dict):
