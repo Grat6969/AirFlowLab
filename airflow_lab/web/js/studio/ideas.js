@@ -15,7 +15,7 @@ export const IDEAS = [
   { id: 'semi-couch', group: 'Wrong room', scene: {
     title: 'I parked a semi in the living room', question: 'Does the AC still reach me?',
     place: { type: 'room', size: [11, 5, 9.4], air: 32, floor: 'wood' },
-    things: [{ id: 'ac', what: 'minisplit', at: [10.85, 4.9], y: 3.6, turn: 270, opts: { btu: 24000 }, size: 1.4 }, { id: 'truck', what: 'semi', at: [6, 4.6], turn: 0, opts: { trailer: false } }, { id: 'couch', what: 'couch', at: [1, 4.9], turn: 90 }, seated('couch', [1.05, 4.9], 90), { id: 'tv', what: 'tv', at: [2.4, 0.35] }, { id: 'shelf', what: 'bookshelf', at: [0.8, 0.2] }],
+    things: [{ id: 'ac', what: 'minisplit', at: [10.85, 4.9], y: 3.6, turn: 270, opts: { btu: 36000 } }, { id: 'truck', what: 'semi', at: [6, 4.6], turn: 0, opts: { trailer: false } }, { id: 'couch', what: 'couch', at: [1, 4.9], turn: 90 }, seated('couch', [1.05, 4.9], 90), { id: 'tv', what: 'tv', at: [2.4, 0.35] }, { id: 'shelf', what: 'bookshelf', at: [0.8, 0.2] }],
     sides: [{ label: 'No truck', change: { truck: { hide: true } } }, { label: 'Truck' }],
     show: { what: 'heat' }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 90, clip: 12 } } },
   { id: 'balloon-room', group: 'Wrong room', scene: {
