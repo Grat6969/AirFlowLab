@@ -67,7 +67,7 @@ export async function makeMovie(director, { makeCanvas, sound = null, coverAt = 
   for (let k = 0; k < total; k++) {
     if (cancelled()) { D.stop = true; try { ve.close(); } catch { /* fine */ } return null; } if (failed) throw failed;
     await D.frame(k, c); const f = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) }); ve.encode(f, { keyFrame: k % (2 * fps) === 0 }); f.close(); if (k === coverK) cover = await toBlob(canvas, type); onFrame?.(k + 1, total, canvas);
-    while (ve.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 3));
+    while (ve.encodeQueueSize > 4) await new Promise(r => { if ('ondequeue' in ve) ve.addEventListener('dequeue', r, { once: true }); else setTimeout(r, 3); }); // an event, because timers crawl while the window is hidden
   }
   await ve.flush(); ve.close(); if (failed) throw failed; muxer.finalize(); const blob = new Blob([target.buffer], { type: 'video/mp4' }); return { blob, bytes: blob.size, seconds, width: w, height: h, fps, video: v.name, hardware: v.hardware, audio: a?.name || 'none', cover };
 }
