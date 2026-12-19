@@ -45,7 +45,14 @@
       <label class="chk" title="Shade the parts of the picture TikTok, Reels and Shorts put buttons and captions on"><input type="checkbox" id="chkSafe"> App buttons</label>
       <label class="chk" title="Show the set the way the solver sees it: as blocks"><input type="checkbox" id="chkBlocks"> Blocks</label>
     </div>
-    <div class="screen"><canvas id="view" width="540" height="960"></canvas><video id="player" controls loop playsinline hidden></video><div id="overlay" class="overlay" hidden></div></div>
+    <div class="stage-bar" id="look">
+      <label class="chk" title="Run the clip right here at low detail while you change it. It pauses when you switch to another window."><input type="checkbox" id="chkLive"> Live air</label>
+      <label>Show <select id="lookSel" title="The air of the whole room, or one sheet cut through it"></select></label>
+      <label>Particles <span id="ptBox" class="pt"></span></label>
+      <button id="btnBig" class="small" title="Only the rooms, as big as they fit: easier for placing things. The video keeps its own shape.">Bigger picture</button>
+    </div>
+    <div class="screen"><canvas id="view" width="540" height="960"></canvas><canvas id="handles"></canvas><video id="player" controls loop playsinline hidden></video><button id="btnBack" hidden>Back to the picture</button></div>
+    <div id="hint" class="hint-line"></div>
     <div class="run-bar">
       <button id="btnDraft" title="Quick look at low detail, plays back when done">Draft preview</button>
       <button id="btnMake" class="primary big">Make the video</button>
@@ -66,7 +73,7 @@
     <section class="tab on" id="rtab-things">
       <div id="sideTabs" class="side-tabs"></div>
       <canvas id="plan"></canvas>
-      <div class="plan-hint">Drag things to move them, pull the yellow dot to turn. Orange line: where the picture is cut.</div>
+      <div class="plan-hint">Drag things, windows, doors and the measuring point, here or in the picture. Yellow dot: turn.</div>
       <div class="add-row"><select id="addThing"></select><button id="btnAdd" class="primary">Add</button><button id="btnModel" title="STL, OBJ, PLY or GLB file, such as a phone scan">3D model...</button><input type="file" id="modelFile" accept=".stl,.obj,.ply,.glb" hidden></div>
       <ul id="thingList" class="thing-list"></ul>
       <div id="inspector" class="inspector"></div>

@@ -35,6 +35,11 @@
 .screen { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; position: relative; }
 .screen canvas, .screen video { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; box-shadow: 0 6px 30px rgba(0, 0, 0, .5); }
 .studio #view { width: auto; height: auto; }
+.screen #handles { position: absolute; max-width: none; max-height: none; background: none; box-shadow: none; border-radius: 0; pointer-events: none; }
+#btnBig.on { background: #5a4a14; border-color: #ffcf3f; }
+.screen #btnBack { position: absolute; right: 10px; top: 6px; background: rgba(20, 26, 36, .9); }
+.hint-line { color: var(--dim); font-size: 12px; min-height: 16px; text-align: center; }
+.pt { display: inline-flex; gap: 6px; align-items: center; } .pt-slide { width: 120px; } .studio .form .ctl .pt-slide { width: 96px; } .studio input.pt-num { width: 72px; }
 .screen canvas { cursor: grab; touch-action: none; } .screen canvas.busy { cursor: default; }
 .screen [hidden], .progress[hidden], .run-bar [hidden] { display: none; }
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--dim); }

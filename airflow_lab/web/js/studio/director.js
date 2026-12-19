@@ -37,7 +37,7 @@ export class Director {
   // scene must come from checkScene. opts: { format, fps, cells, scale (1 = full size), handle, sim (false: just the set) }
   async load(scene, { format = 'vertical', fps = 30, cells = null, scale = 1, handle = '', sim = true, safe = false, blocks = false, tune = sim, onTune = null } = {}) {
     const sh0 = scene.show; this.unload(); this.scene = scene; this.fps = fps; this.handle = handle; this.safe = safe; this.scale = scale; this.format = format;
-    const shared = sharedDomain(scene, this.models), ready = this.built; this.built = null; const want = this.want = Math.min(cells || DETAIL[scene.detail].cells, this.gpu.maxCells * 0.96);
+    const shared = sharedDomain(scene, this.models), want = Math.min(cells || DETAIL[scene.detail].cells, this.gpu.maxCells * 0.96), ready = this.built?.want === want ? this.built.sides : null; this.built = null; this.want = want;
     for (let k = 0; k < scene.sides.length; k++) {
       const b = ready?.[k] || buildSide(scene, k, { models: this.models, cells: want, ...(shared || {}) }); const s = { b, value: null, sum: 0, n: 0, hist: [], warm: warmUp(scene, b) };
       if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts, b.air); this.gauge(s); }
@@ -61,7 +61,7 @@ export class Director {
     const fitBox = (b) => { if (room) return { lo: b.roomBox.lo.map((v, a) => v - (b.holes.length ? 0.12 : 0)), hi: b.roomBox.hi }; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const s of this.sides) for (const p of s.b.placed) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.box.lo[a]); hi[a] = Math.max(hi[a], p.box.hi[a]); } if (lo[0] > hi[0]) return { lo: [0, 0, 0], hi: b.dims }; const s = Math.max(...hi.map((v, a) => v - lo[a])); if (b.windy) { lo[0] -= 0.12 * s; hi[0] += 0.5 * s; hi[1] += 0.18 * s; if (b.tunnel && sc.place.type === 'tunnel') lo[1] -= 0.12 * s; } else { lo[0] -= 0.22 * s; hi[0] += 0.22 * s; hi[1] += 0.75 * s; } for (let a = 0; a < 3; a++) { lo[a] = Math.max(lo[a], 0); hi[a] = Math.min(hi[a], b.dims[a]); } return { lo, hi }; };
     this.fit = this.sides.map(s => fitBox(s.b)); const box = this.fit[0];
     const aspectOf = (q) => { const probe = frameCamera(box, 1000, 1000, { ...q, zoom: 1 }); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let c = 0; c < 8; c++) { const v = probe.project([c & 1 ? box.hi[0] : box.lo[0], c & 2 ? box.hi[1] : box.lo[1], c & 4 ? box.hi[2] : box.lo[2]]); x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); } return (x1 - x0) / Math.max(1, y1 - y0); };
-    this.L = layout(this.format, this.sides.length, clamp(aspectOf(cam), 0.3, 4), sh.layout, !!(sc.title || sc.question), sc.measure.what !== 'none' || sc.sides.some(q => q.label));
+    this.L = layout(this.format, this.sides.length, clamp(aspectOf(cam), 0.3, 4), this.format.w ? 'auto' : sh.layout, !this.format.w && !!(sc.title || sc.question), sc.measure.what !== 'none' || sc.sides.some(q => q.label));
     // long things in squarish pictures: walk round toward the front until they fill the picture
     if (!room && !flat && !top && sh.camera.az === null && !side) { const p = this.L.panels[0]; let best = cam.az, gap = 1e9; for (let az = -20; az >= -50; az -= 5) { const g = Math.abs(Math.log(aspectOf({ ...cam, az }) / (p.w / p.ih))) + 0.004 * Math.abs(az + 24); if (g < gap - 1e-6) { gap = g; best = az; } } cam.az = best; }
     for (let i = 0; i < this.sides.length; i++) {
@@ -94,12 +94,17 @@ export class Director {
   remark(scene) {
     this.scene = { ...this.scene, measure: scene.measure }; this.sides.forEach((s, k) => { const set = layOut(scene, k, { models: this.models, L: s.b.dims, off: s.b.off, prev: s.b.set }); s.b.set = set; s.b.mark = set.mark; if (!s.flow || !set.mark) return; s.b.probes = [{ key: 'main', list: s.b.ball(set.mark, scene.measure.radius) }]; this.gauge(s); });
   }
+  // Take over a changed clip without starting again, as far as that goes. False: load() it.
+  update(scene) {
+    const air = (q) => JSON.stringify([q.place, q.things, q.sides.map(s => [s.change, s.add]), q.time, q.measure.what, q.measure.radius]), spot = (q) => JSON.stringify(q.measure.at), was = this.scene; if (!this.sides.length || was.sides.length !== scene.sides.length) return false;
+    const range = this.range; if (air(was) !== air(scene)) { if (!this.swap(scene)) return false; this.scene = { ...scene, show: was.show }; } else if (spot(was) !== spot(scene)) this.remark(scene); this.relook(scene); if (this.live && !scene.show.range && !was.show.range && was.show.what === scene.show.what) this.range = range; return true;
+  }
   // Put a changed set into the air that is already moving. False when that can't be done (another
   // size of room, another top speed, another length): then load() has to start it again.
   swap(scene) {
     const now = this.scene; if (!this.sides[0]?.flow || scene.sides.length !== this.sides.length || JSON.stringify([scene.time, scene.place.type, scene.place.air]) !== JSON.stringify([now.time, now.place.type, now.place.air])) return false;
     const shared = sharedDomain(scene, this.models), next = scene.sides.map((_, k) => buildSide(scene, k, { models: this.models, cells: this.want, ...(shared || {}) }));
-    if (!next.every((b, k) => { const a = this.sides[k].b; return ['nx', 'ny', 'nz'].every(q => b.grid[q] === a.grid[q]) && Math.abs(b.dx / a.dx - 1) < 1e-9 && Math.abs(b.opts.dt / a.opts.dt - 1) < 1e-6 && b.off.every((v, q) => Math.abs(v - a.off[q]) < 1e-9); })) { this.built = next; return false; }
+    if (!next.every((b, k) => { const a = this.sides[k].b; return ['nx', 'ny', 'nz'].every(q => b.grid[q] === a.grid[q]) && Math.abs(b.dx / a.dx - 1) < 1e-9 && Math.abs(b.opts.dt / a.opts.dt - 1) < 1e-6 && b.off.every((v, q) => Math.abs(v - a.off[q]) < 1e-9); })) { this.built = { want: this.want, sides: next }; return false; }
     this.scene = scene; next.forEach((b, k) => { const s = this.sides[k]; s.b = b; s.flow.wire(b.grid, b.air); s.stage.destroy(); s.stage = new Stage(this.gpu, b.surfaces, b.dims, b.dx); if (s.draw) s.draw.stage = s.stage; this.gauge(s); s.seen?.free(); s.seen = null; }); this.aim(); return true;
   }
   // Colours that fit the air that is really there: look over a few thousand cells now and then
@@ -111,7 +116,9 @@ export class Director {
   }
   towardCamera(axis) { const c = frameCamera(this.fit[0], 100, 100, this.cam).dir[axis]; return c >= 0 ? 1 : -1; }
   // change the look without rebuilding the air (camera, colours, sheet, theme, text)
-  relook(scene) { this.scene = { ...this.scene, title: scene.title, question: scene.question, show: scene.show, units: scene.units, theme: scene.theme, note: scene.note, comment: scene.comment, beats: scene.beats, result: scene.result, measure: { ...this.scene.measure, say: scene.measure.say, best: scene.measure.best }, sides: this.scene.sides.map((s, i) => ({ ...s, label: scene.sides[i]?.label ?? s.label })) }; this.look(); }
+  relook(scene) {
+    const was = this.scene.show, key = (w) => JSON.stringify([w.what, w.look, w.slice, w.particles]); this.scene = { ...this.scene, title: scene.title, question: scene.question, show: scene.show, units: scene.units, theme: scene.theme, note: scene.note, comment: scene.comment, beats: scene.beats, result: scene.result, measure: { ...this.scene.measure, say: scene.measure.say, best: scene.measure.best }, sides: this.scene.sides.map((s, i) => ({ ...s, label: scene.sides[i]?.label ?? s.label })) }; this.aim(); if (key(was) !== key(scene.show) || !this.sides[0]?.draw) this.dress(); else if (scene.show.range) this.range = scene.show.range; else if (was.range) this.range = this.guessRange();
+  }
 
   // A fast, rough run of the whole clip to see which colours it needs, so the scale fits
   // what really happens. Remembered, so the still picture, draft and video match.
