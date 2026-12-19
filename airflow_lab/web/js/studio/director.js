@@ -25,6 +25,8 @@ const FORCE = new Set(['drag', 'dragrel', 'dragcoef', 'lift']);
 const spanText = (t) => (t >= 90 ? `${Math.round(t / 60)} min` : t >= 1.95 ? `${Math.round(t)} s` : `${t.toFixed(1)} s`);
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// how many particles suit a clip when nobody asked for a number: many in a whole room, few where they would hide the smoke
+export const autoParticles = ({ show: w, sides }) => (w.look !== 'whole' ? 620 : w.what === 'smoke' ? 900 : Math.round(52 / Math.sqrt(sides.length)) * 100);
 const AHEAD = 2, quiet = (p) => { p?.catch?.(() => {}); return p; }; // frames ordered ahead; a promise that may be dropped when a run is stopped
 
 // Seconds of hidden run-in before a wind clip starts, so the wake is there from frame one.
@@ -71,7 +73,7 @@ export class Director {
     }
   }
   // how many particles each picture gets: the number asked for, or what suits the look
-  particles(s) { const n = this.scene.show.particles; return n ?? (s.onSlice ? 620 : Math.round(5200 / Math.sqrt(this.sides.length))); }
+  particles(s) { const n = this.scene.show.particles; return n ?? autoParticles(this.scene); }
   // field textures and particles; only needed again when the look itself changes
   dress() {
     const sh = this.scene.show; this.range = sh.range || Director.tuned.get(this.tuneKey()) || this.guessRange();
@@ -132,7 +134,8 @@ export class Director {
   // the colour scale that fits a pile of readings, or null
   rangeFor(got) {
     const what = this.scene.show.what, T0 = this.scene.place.air; got.sort((a, b) => a - b); const at = (f, l = got) => l[Math.max(0, Math.min(l.length - 1, Math.round(f * (l.length - 1))))]; let r;
-    if (what === 'heat') { let lo = Math.min(at(0.008), T0 - 0.3), hi = Math.max(at(0.992), T0 + 0.3); if (hi - lo < 1.5) { const m = (lo + hi) / 2; lo = m - 0.75; hi = m + 0.75; } r = [lo, hi]; } else if (what === 'speed') r = [0, clamp(at(0.98), 0.15, 40)]; else { const seen = got.filter(v => v > 0.01); r = [0, clamp(seen.length ? at(0.9, seen) : 0.3, 0.04, 1)]; }
+    if (what === 'heat') { const far = this.scene.show.look === 'whole' ? 0.025 : 0.008; let lo = Math.min(at(far), T0 - 0.3), hi = Math.max(at(1 - far), T0 + 0.3); // a whole room: go by the room, not by the few cells inside a freezer or a flame
+      if (hi - lo < 1.5) { const m = (lo + hi) / 2; lo = m - 0.75; hi = m + 0.75; } r = [lo, hi]; } else if (what === 'speed') r = [0, clamp(at(0.98), 0.15, 40)]; else { const seen = got.filter(v => v > 0.01); r = [0, clamp(seen.length ? at(0.9, seen) : 0.3, 0.04, 1)]; }
     return r.every(Number.isFinite) ? r.map(v => +v.toPrecision(3)) : null;
   }
   get fixedRange() { const w = this.scene.show.what; return w === 'pressure' || (w === 'speed' && this.sides[0].b.windy); } // these never need a look at the air first
@@ -213,7 +216,7 @@ export class Director {
     for (let i = 0; i < this.sides.length; i++) {
       const s = this.sides[i], p = L.panels[i], w = Math.max(16, Math.round(p.w * this.scale)), h = Math.max(16, Math.round(p.ih * this.scale)), flat = sh.look === 'flat', cam = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + swing, fit: s.zoomTo ||= fitFor([0, 0.25, 0.5, 0.75, 1].map(u => frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + this.swingAt(u) }).raw), this.cam.zoom) }); s.flow?.sync?.();
       const base = sh.what === 'heat' ? s.b.side.place.air : 0, lo = this.range[0] - base, hi = this.range[1] - base, tw = this.towardCamera(s.axis), nrm = [0, 0, 0]; nrm[s.axis] = tw; const cut = flat || sh.cut ? { n: nrm, w: s.sliceAt * tw + 0.02 * s.b.dx } : null;
-      const px = quiet(this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'whole' ? sh.haze * (sh.what === 'smoke' ? 9 : sh.what === 'speed' ? (s.b.windy ? 1.3 : 3.2) : 2.2) * 4 / s.long : 0, still: s.b.windy && sh.what === 'speed' ? sc.place.wind : 0, fade: sc.place.type === 'room' ? 0 : 0.12 * Math.min(s.b.dims[0], s.b.dims[2]), stillOut: sh.what === 'heat' && s.b.holes.length ? s.b.side.place.outside - s.b.side.place.air : undefined, inside: s.b.roomBox, streak: s.draw.n ? Math.max(1.15, (p.w > 700 ? 2.5 : 2) * this.scale * clamp((s.onSlice ? 1 : 0.92) * Math.pow(6000 / Math.max(s.draw.n, 2000), 0.16), 0.6, 1.1)) : 0, streakTint: sh.dots === 'air' && !s.onSlice ? 1 : 0, streakDepth: s.onSlice ? 0 : Math.hypot(...cam.eye.map((v, a) => v - (this.fit[i].lo[a] + this.fit[i].hi[a]) / 2)), streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 })); s.eye = { cam, x: p.x, y: p.y + p.head, w: p.w, h: p.ih, pw: w, ph: h }; const m = s.b.mark ? cam.project(s.b.mark) : null; shots.push({ px, w, h, mark: m ? [m[0] / w, m[1] / h] : null });
+      const px = quiet(this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'whole' ? sh.haze * (sh.what === 'smoke' ? 9 : sh.what === 'speed' ? (s.b.windy ? 1.3 : 3.2) : 2.2) * 4 / s.long : 0, still: s.b.windy && sh.what === 'speed' ? sc.place.wind : 0, fade: sc.place.type === 'room' ? 0 : 0.12 * Math.min(s.b.dims[0], s.b.dims[2]), stillOut: sh.what === 'heat' && s.b.holes.length ? s.b.side.place.outside - s.b.side.place.air : undefined, inside: s.b.roomBox, streak: s.draw.n ? Math.max(1.15, (p.w > 700 ? 2.5 : 2) * this.scale * clamp((s.onSlice ? 1 : 0.92) * Math.pow(6000 / Math.max(s.draw.n, 2000), 0.16), 0.6, 1.1)) : 0, streakTint: sh.dots === 'air' && !s.onSlice && sh.what !== 'smoke' ? 1 : 0, streakAlpha: sh.what === 'smoke' ? 0.5 : 0.9, streakDepth: s.onSlice ? 0 : Math.hypot(...cam.eye.map((v, a) => v - (this.fit[i].lo[a] + this.fit[i].hi[a]) / 2)), streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 })); s.eye = { cam, x: p.x, y: p.y + p.head, w: p.w, h: p.ih, pw: w, ph: h }; const m = s.b.mark ? cam.project(s.b.mark) : null; shots.push({ px, w, h, mark: m ? [m[0] / w, m[1] / h] : null });
     }
     return shots;
   }

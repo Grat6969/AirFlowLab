@@ -2176,7 +2176,10 @@
     }
    ],
    "show": {
-    "what": "heat"
+    "what": "heat",
+    "camera": {
+     "az": 48
+    }
    },
    "measure": {
     "what": "temp",
@@ -2372,6 +2375,7 @@
     "say": "smoke in your face",
     "best": "low"
    },
+   "result": "Downwind: {B}. The other seats: {A} and {C}",
    "time": {
     "run": 30,
     "clip": 12

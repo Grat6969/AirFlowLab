@@ -70,8 +70,8 @@ export function sideOf(scene, k) {
 function meshOf(t, models) { if (t.what.startsWith('model:')) { const m = models[t.what.slice(6)]; return { mesh: m, T: { label: t.what.slice(6) }, o: {} }; } return buildThing(t.what, t.opts); }
 // Rest height: on the floor, on another thing ("on": id), hanging from the ceiling, or at y.
 function matrixOf(t, side, models, off) {
-  const { T } = meshOf(t, models); let y = t.y;
-  if (y === null) { y = 0; if (T.hang && side.place.size) y = side.place.size[1] - 0.35; const u = t.on && side.things.find(q => q.id === t.on); if (u) { const b = meshOf(u, models), uT = b.T; y = (u.y || 0) + (uT.seat ?? b.mesh.box?.hi[1] ?? b.mesh.size?.[1] ?? 0) * u.size; } }
+  const { T, o } = meshOf(t, models); let y = t.y;
+  if (y === null) { y = 0; if (T.hang && side.place.size) y = side.place.size[1] - 0.35; const u = t.on && side.things.find(q => q.id === t.on); if (u) { const b = meshOf(u, models), uT = b.T; y = (u.y || 0) + Math.max(0, (uT.seat ?? b.mesh.box?.hi[1] ?? b.mesh.size?.[1] ?? 0) * u.size - (T.lap?.(o) || 0) * t.size); } }
   let m = mul(move(t.at[0] + off[0], y + off[1], t.at[1] + off[2]), rot('y', t.turn)); if (t.tip) m = mul(m, rot('x', t.tip)); if (t.roll) m = mul(m, rot('z', t.roll)); return mul(m, scaleM(t.size));
 }
 const dirOf = (m, d) => { const v = [m[0] * d[0] + m[1] * d[1] + m[2] * d[2], m[4] * d[0] + m[5] * d[1] + m[6] * d[2], m[8] * d[0] + m[9] * d[1] + m[10] * d[2]], l = Math.hypot(...v) || 1; return v.map(q => q / l); };

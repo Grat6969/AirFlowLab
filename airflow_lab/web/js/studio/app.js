@@ -2,7 +2,7 @@
 
 import { openGPU, Flow } from './flow.js';
 import { Renderer } from './render.js';
-import { Director } from './director.js';
+import { Director, autoParticles } from './director.js';
 import { checkScene, buildSide, sideOf, sharedDomain, DETAIL, SHOW, LOOK, SPOT, MEASURE, FLOORS, MAX_PARTICLES } from './scene.js';
 import { THINGS, plainName } from './things.js';
 import { FORMATS, THEMES } from './frame.js';
@@ -179,7 +179,7 @@ function renderBuild() {
 const slider = (label, value, min, max, step, set) => row(label, h('input', { type: 'range', min, max, step, value, oninput: (e) => set(+e.target.value) }));
 // particles: the slider has room for both a handful and tens of thousands
 const toSlide = (n) => Math.round(1000 * Math.pow(n / MAX_PARTICLES, 0.4)), fromSlide = (v) => { const n = MAX_PARTICLES * Math.pow(v / 1000, 2.5); return n < 20 ? 0 : n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 100) * 100; };
-const particlesNow = () => (!S.scene ? 5000 : S.scene.show.particles ?? (S.scene.show.look === 'whole' ? Math.round(5200 / Math.sqrt(S.scene.sides.length) / 100) * 100 : 620));
+const particlesNow = () => (S.scene ? S.scene.show.particles ?? autoParticles(S.scene) : 5000);
 const setParticles = (n) => { edit((q) => { q.show.particles = Math.max(0, Math.min(MAX_PARTICLES, Math.round(n))); }, { soft: true }); showParticles(); };
 function particleCtl() { const r = h('input', { type: 'range', class: 'pt-slide', min: 0, max: 1000, value: toSlide(particlesNow()), title: 'How many particles ride the air in each picture', oninput: (e) => setParticles(fromSlide(+e.target.value)) }), n = h('input', { type: 'number', class: 'pt-num', min: 0, max: MAX_PARTICLES, step: 100, value: particlesNow(), onchange: (e) => setParticles(+e.target.value || 0) }); return [r, n]; }
 function showParticles() { const n = particlesNow(); for (const e of document.querySelectorAll('.pt-slide')) if (e !== document.activeElement) e.value = toSlide(n); for (const e of document.querySelectorAll('.pt-num')) if (e !== document.activeElement) e.value = n; }

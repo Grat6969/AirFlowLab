@@ -141,7 +141,7 @@ export const IDEAS = [
     place: { type: 'room', size: [3.4, 2.4, 3], air: 22, floor: 'carpet' },
     things: [{ id: 'desk', what: 'desk', at: [1.7, 0.5] }, { id: 'mon', what: 'monitor', at: [1.6, 0.35], on: 'desk' }, { id: 'pc', what: 'pctower', at: [2.2, 0.45], turn: 0, opts: { watts: 600 } }, { id: 'chair', what: 'officechair', at: [1.6, 1.25], turn: 180 }, seated('chair', [1.6, 1.25], 180)],
     sides: [{ label: 'Under the desk' }, { label: 'On the desk', change: { pc: { on: 'desk', at: [2.25, 0.5] } } }],
-    show: { what: 'heat' }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 }, detail: 'draft' } },
+    show: { what: 'heat', camera: { az: 48 } }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 }, detail: 'draft' } },
   // ---------------------------------------------------------------- fire, smoke, steam
   { id: 'cake', group: 'Fire and smoke', scene: {
     title: 'Grandma turned 100', question: 'How hot is it a foot above the cake?',
@@ -153,7 +153,7 @@ export const IDEAS = [
     title: 'Where to sit at a campfire', question: 'Light breeze from the left',
     place: { type: 'outdoors', wind: 1.2, air: 12, floor: 'grass', size: [8.5, 5, 5] }, things: [{ id: 'fire', what: 'campfire', at: [-0.4, 0], opts: { watts: 12000 } }, { id: 'chair', what: 'chair', at: [-1.8, 0], turn: 90 }, seated('chair', [-1.8, 0], 90)],
     sides: [{ label: 'Upwind' }, { label: 'Downwind', change: { chair: { at: [1.1, 0], turn: 270 }, you: { at: [1.1, 0], turn: 270 } } }, { label: 'Off to the side', change: { chair: { at: [-0.4, 1.5], turn: 180 }, you: { at: [-0.4, 1.5], turn: 180 } } }],
-    show: { what: 'smoke', range: [0, 0.12] }, measure: { what: 'smoke', at: 'you', say: 'smoke in your face', best: 'low' }, time: { run: 30, clip: 12 } } },
+    show: { what: 'smoke', range: [0, 0.12] }, measure: { what: 'smoke', at: 'you', say: 'smoke in your face', best: 'low' }, result: 'Downwind: {B}. The other seats: {A} and {C}', time: { run: 30, clip: 12 } } },
   { id: 'cooling-tower', group: 'Fire and smoke', scene: {
     title: 'Why cooling towers are so tall', question: 'Same warm air in the bottom',
     place: { type: 'outdoors', air: 12, floor: 'concrete', size: [230, 330, 230] }, things: [{ id: 'tower', what: 'coolingtower', at: [0, 0], opts: { height: 45, warm: 35 } }],

@@ -273,7 +273,7 @@ export const THINGS = {
   ufo: { label: 'Flying saucer', group: 'Vehicles', make: ufo, opts: { thrust: N('Downwash', 0, 0, 25, 1, 'm/s') }, air: (o) => (o.thrust > 0 ? [{ zone: 'jet', vent: 'out', push: [0, -1, 0], speed: o.thrust, area: 0.785 }, { zone: 'top', vent: 'in', push: [0, -1, 0] }] : []) },
   cart: { label: 'Shopping cart', group: 'Vehicles', make: shelfcart },
   // animals and people
-  person: { label: 'Person', group: 'People and animals', make: person, opts: { pose: P('Pose', 'stand', ['stand', 'arms', 'sit', 'lie']), shirt: P('Shirt', 0, [0, 1, 2, 3, 4, 5]) }, heat: { watts: 75, radiant: 0.45 } },
+  person: { label: 'Person', group: 'People and animals', make: person, opts: { pose: P('Pose', 'stand', ['stand', 'arms', 'sit', 'lie']), shirt: P('Shirt', 0, [0, 1, 2, 3, 4, 5]) }, lap: (o) => (o.pose === 'sit' ? 0.46 : 0), heat: { watts: 75, radiant: 0.45 } }, // lap: sitting, the feet are at 0 and the seat is this high
   dog: { label: 'Dog', group: 'People and animals', make: beast('dog'), heat: { watts: 40, radiant: 0.45 } },
   cow: { label: 'Cow', group: 'People and animals', make: beast('cow'), heat: { watts: 900, radiant: 0.45 } },
   trex: { label: 'T. rex', group: 'People and animals', make: beast('trex') },
