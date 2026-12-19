@@ -15,7 +15,7 @@ export class Grid {
 }
 export async function run(fl, seconds, each, every=0.5){ // steps in gentle batches
   const t1=fl.time+seconds; let next=fl.time+every; const batch=Math.max(1,Math.round(1.5e7/fl.n));
-  while(fl.time<t1-1e-9){ const left=Math.ceil((Math.min(t1,next)-fl.time)/fl.dt-1e-6); fl.step(Math.min(batch,Math.max(left,1))); await fl.done(); if((fl.lastBal=(fl.lastBal||0)+1)%Math.max(1,Math.round(60/batch))===0) await fl.balance(); if(fl.time>=next-fl.dt*0.5){ next+=every; if(each) await each(fl); } }
+  while(fl.time<t1-1e-9){ const left=Math.ceil((Math.min(t1,next)-fl.time)/fl.dt-1e-6); fl.step(Math.min(batch,Math.max(left,1))); await fl.done(); if(fl.time>=next-fl.dt*0.5){ next+=every; if(each) await each(fl); } }
 }
 // wind tunnel along +x: inlet, outlet with sponge, slip side walls (they move with the wind)
 export function tunnel(L, dx, U, dt){ const g=new Grid(L,dx); g.u0=[U,0,0]; const u=U*dt/dx; const {nx,ny,nz}=g;

@@ -1,6 +1,10 @@
 // Runs a clip: builds every side, moves the air in step with the video, reads the
 // numbers, and draws frames. The app's preview, the video export and the test rig
 // all go through here, so what you preview is what gets saved.
+//
+// The card is never kept waiting: while one frame is being put together, the air and the
+// pictures of the next ones are already ordered. Answers come back as promises and are used
+// strictly in order, so the result doesn't depend on how fast any of it goes.
 
 import { Flow, AIR, MAT } from './flow.js';
 import { buildSide, sharedDomain, DETAIL, FLOORS } from './scene.js';
@@ -21,12 +25,14 @@ const FORCE = new Set(['drag', 'dragrel', 'dragcoef', 'lift']);
 const spanText = (t) => (t >= 90 ? `${Math.round(t / 60)} min` : t >= 1.95 ? `${Math.round(t)} s` : `${t.toFixed(1)} s`);
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+const AHEAD = 2, quiet = (p) => { p?.catch?.(() => {}); return p; }; // frames ordered ahead; a promise that may be dropped when a run is stopped
+
 // Seconds of hidden run-in before a wind clip starts, so the wake is there from frame one.
 function warmUp(scene, b) { if (scene.time.warm !== null) return scene.time.warm; return b.windy ? 1.5 * b.dims[0] / scene.place.wind : 0; }
 
 export class Director {
   // env: { makeCanvas(w, h), toDrawable(pixels, w, h) }; FlowType lets tests swap in the CPU twin
-  constructor(gpu, renderer, env, { FlowType = Flow, models = {} } = {}) { this.gpu = gpu; this.R = renderer; this.env = env; this.FlowType = FlowType; this.models = models; this.sides = []; this.batchMs = 22; }
+  constructor(gpu, renderer, env, { FlowType = Flow, models = {} } = {}) { this.gpu = gpu; this.R = renderer; this.env = env; this.FlowType = FlowType; this.models = models; this.sides = []; this.rewind(); }
 
   // scene must come from checkScene. opts: { format, fps, cells, scale (1 = full size), handle, sim (false: just the set) }
   async load(scene, { format = 'vertical', fps = 30, cells = null, scale = 1, handle = '', sim = true, safe = false, blocks = false, tune = sim, onTune = null } = {}) {
@@ -34,12 +40,15 @@ export class Director {
     const shared = sharedDomain(scene, this.models); let want = cells || DETAIL[scene.detail].cells; want = Math.min(want, this.gpu.maxCells * 0.96);
     for (let k = 0; k < scene.sides.length; k++) {
       const b = buildSide(scene, k, { models: this.models, cells: want, ...(shared || {}) }); const s = { b, value: null, sum: 0, n: 0, hist: [], warm: warmUp(scene, b) };
-      if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts); s.probes = b.probes.map(p => ({ ...p, read: p.list.length ? s.flow.makeProbe(Uint32Array.from(p.list)) : null })); for (const v of b.air.vents) v.read = s.flow.makeProbe(v.probe); }
+      if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts, b.air); s.probes = b.probes.map(p => ({ ...p, read: p.list.length ? s.flow.makeProbe(Uint32Array.from(p.list)) : null })); }
       s.stage = new Stage(this.gpu, blocks ? [...b.surfaces.filter(q => q.kind !== 'thing'), ...blockSurfaces(b)] : b.surfaces, b.dims, b.dx); this.sides.push(s); await new Promise(r => setTimeout(r));
     }
-    this.look(); if (!sh0.range && sim && tune) { onTune?.(); await this.tune(shared); const r = Director.tuned.get(this.tuneKey()); if (r) this.range = r; } this.frames = Math.round(scene.time.clip * fps); this.hold = Math.round(scene.time.hold * fps); this.total = this.frames + this.hold; this.k = -1; this.t = 0; this.done = false; return this.sides.flatMap((s, i) => s.b.warnings.map(w => (this.sides.length > 1 ? `${scene.sides[i].label || 'Side ' + 'ABCD'[i]}: ${w}` : w)));
+    this.look(); if (!sh0.range && sim && tune) { onTune?.(); await this.tune(shared); const r = Director.tuned.get(this.tuneKey()); if (r) this.range = r; } this.frames = Math.round(scene.time.clip * fps); this.hold = Math.round(scene.time.hold * fps); this.total = this.frames + this.hold; this.rewind(); return this.sides.flatMap((s, i) => s.b.warnings.map(w => (this.sides.length > 1 ? `${scene.sides[i].label || 'Side ' + 'ABCD'[i]}: ${w}` : w)));
   }
   unload() { for (const s of this.sides) { s.draw?.destroy(); s.flow?.destroy(); } this.sides = []; }
+  // let what is on its way to the card finish, then let go of everything
+  async close() { this.halt = true; await this.tail.catch(() => {}); this.unload(); this.halt = false; this.rewind(); }
+  rewind() { this.jobs = new Map(); this.tail = Promise.resolve(); this.made = this.k = -1; this.t = 0; for (const s of this.sides) { s.value = null; s.sum = s.n = 0; s.hist = []; } }
 
   // what to show, from the scene's settings or worked out from the set
   look() {
@@ -70,9 +79,9 @@ export class Director {
     const sc = this.scene, what = sc.show.what, key = this.tuneKey(), T0 = sc.place.air; if (Director.tuned.has(key) || what === 'pressure' || (what === 'speed' && this.sides[0].b.windy)) return; const got = [];
     for (let k = 0; k < this.sides.length; k++) {
       let many = cells, b = buildSide(sc, k, { models: this.models, cells, ...(shared || {}) }); while (b.air.vents.length < this.sides[k].b.air.vents.length && many < 5e5) { many *= 2; b = buildSide(sc, k, { models: this.models, cells: many, ...(shared || {}) }); } // an AC too small for the rough grid would not run
-      const s = { b, flow: new this.FlowType(this.gpu, b.grid, b.opts) }, { nx, ny, nz, dx } = b.grid, list = [], near = this.sides[k], flat = near.onSlice;
-      for (const v of b.air.vents) v.read = s.flow.makeProbe(v.probe); for (let z = 1, c = nx * ny; z < nz - 1; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, c++) { if ((b.grid.cells[c] >>> 18) & 3) continue; const q = [(x - 0.5) * dx, (y - 0.5) * dx, (z - 0.5) * dx]; if ((!flat || Math.abs(q[near.axis] - near.sliceAt) <= 0.75 * dx) && q.every((v, a) => v > near.region.lo[a] && v < near.region.hi[a])) list.push(c); }
-      const step = Math.ceil(list.length / 20000), read = s.flow.makeProbe(Uint32Array.from(step > 1 ? list.filter((_, i) => i % step === 0) : list)), warm = near.warm, run = Math.min(sc.time.run, 400); for (const u of [0.15, 0.4, 0.7, 1]) { await this.advance(s, warm + run * u); if (this.stop) break; const d = await read(); for (let q = 0; q < d.length; q += 8) got.push(what === 'heat' ? d[q + 4] : what === 'smoke' ? d[q + 5] : Math.hypot(d[q], d[q + 1], d[q + 2])); } s.flow.destroy(); if (this.stop) return;
+      const s = { b, flow: new this.FlowType(this.gpu, b.grid, b.opts, b.air) }, { nx, ny, nz, dx } = b.grid, list = [], near = this.sides[k], flat = near.onSlice;
+      for (let z = 1, c = nx * ny; z < nz - 1; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, c++) { if ((b.grid.cells[c] >>> 18) & 3) continue; const q = [(x - 0.5) * dx, (y - 0.5) * dx, (z - 0.5) * dx]; if ((!flat || Math.abs(q[near.axis] - near.sliceAt) <= 0.75 * dx) && q.every((v, a) => v > near.region.lo[a] && v < near.region.hi[a])) list.push(c); }
+      const step = Math.ceil(list.length / 20000), read = s.flow.makeProbe(Uint32Array.from(step > 1 ? list.filter((_, i) => i % step === 0) : list)), warm = near.warm, run = Math.min(sc.time.run, 400); for (const u of [0.15, 0.4, 0.7, 1]) { await this.advance(s, warm + run * u); if (this.stop || this.halt) break; const d = await read(); for (let q = 0; q < d.length; q += 8) got.push(what === 'heat' ? d[q + 4] : what === 'smoke' ? d[q + 5] : Math.hypot(d[q], d[q + 1], d[q + 2])); } s.flow.destroy(); if (this.stop || this.halt) return;
     }
     got.sort((a, b) => a - b); const at = (f, l = got) => l[Math.max(0, Math.min(l.length - 1, Math.round(f * (l.length - 1))))]; let r;
     if (what === 'heat') { let lo = Math.min(at(0.008), T0 - 0.3), hi = Math.max(at(0.992), T0 + 0.3); if (hi - lo < 1.5) { const m = (lo + hi) / 2; lo = m - 0.75; hi = m + 0.75; } r = [lo, hi]; } else if (what === 'speed') r = [0, clamp(at(0.98), 0.15, 40)]; else { const seen = got.filter(v => v > 0.01); r = [0, clamp(seen.length ? at(0.9, seen) : 0.3, 0.04, 1)]; }
@@ -89,26 +98,20 @@ export class Director {
     if (w === 'heat') return { scale, lo: '≤' + T(r[0]), hi: '≥' + T(r[1]), label: 'air temperature' }; if (w === 'speed') return { scale, lo: V(r[0]), hi: '≥' + V(r[1]), label: 'air speed' }; if (w === 'smoke') return { scale, lo: 'clear', hi: 'thick', label: '' }; return { scale, lo: 'suction', hi: 'push', label: 'pressure on the surface' };
   }
 
-  // run one side's air up to time t (seconds, counted from its own start)
+  // Send one side's air on to time t (seconds, counted from its own start). Comes back as soon as it is ordered.
   async advance(s, t) {
-    const f = s.flow, air = s.b.air, vents = air.vents; if (!f) return; while (f.time < t - 0.5 * f.dt) {
-      if (this.stop) return; if (vents.length && f.time >= (s.sniff ?? -1)) { for (const v of vents) await this.sniff(v, f); s.sniff = f.time + 0.1; s.fresh = true; } if (f.time < 0.6 || air.changes || s.fresh) { f.setMats(air.at(f.time)); s.fresh = false; }
-      const need = Math.ceil((t - f.time) / f.dt - 1e-6), m = Math.max(1, Math.min(need, s.batch || 4, f.time < 0.6 ? Math.ceil(0.05 / f.dt) : 1e9, vents.length ? Math.ceil(0.1 / f.dt) : 1e9)); const t0 = performance.now(); f.step(m); await f.done(); const ms = performance.now() - t0; s.batch = clamp(Math.round(m * clamp(this.batchMs / Math.max(ms, 0.5), 0.5, 2)), 1, 800); s.since = (s.since || 0) + m; if (s.since >= 80) { s.since = 0; await f.balance(); }
-    }
+    const f = s.flow; if (!f) return; let need = Math.ceil((t - f.time) / f.dt - 0.5); while (need > 0 && !this.stop && !this.halt) { const m = f.twin ? need : Math.min(need, this.gpu.pace.steps(f.n)); f.step(m); need -= m; if (!f.twin) await this.gpu.pace.sent(m * f.n); }
   }
-  // What an AC, heater or PC is breathing in right now (warmth, smoke, pressure), and
-  // whether its jet carries the momentum it should a hand's width out.
-  async sniff(v, f) {
-    const d = await v.read(), n = v.drawn, o = { T: 0, S: 0, p: 0 }; for (let k = 0; k < n; k++) { o.T += d[8 * k + 4] / n; o.S += d[8 * k + 5] / n; o.p += d[8 * k + 3] / n; } if (f.time < 0.05) o.p = 0; v.back = o;
-    if (v.aim && f.time > 0.5) { let M = 0; for (let k = n; k < d.length / 8; k++) { const u = d[8 * k] * v.d[0] + d[8 * k + 1] * v.d[1] + d[8 * k + 2] * v.d[2]; if (u > 0) M += u * Math.abs(d[8 * k + v.b]) * v.cellArea; } v.got = v.got === undefined ? M : lerp(v.got, M, 0.3); v.help = clamp(v.help + 0.15 * (v.aim - v.got), 0, 3 * v.aim); v.push.thrust = v.help * v.unit / v.push.n; }
+  // Ask for this moment's number: a promise of it, or null when there is none.
+  ask(s) {
+    const M = this.scene.measure, sc = this.scene, f = s.flow, p = s.probes?.[0], g = s.b.grid; if (!f || M.what === 'none') return null;
+    if (FORCE.has(M.what)) { if (Math.sqrt(g.front) < 9 * s.b.dx) return null; return f.forces().then(([F]) => { if (!F) return null; const q = 0.5 * AIR.rho * sc.place.wind ** 2 * g.front, raw = (M.what === 'lift' ? F[1] : F[0]) / (1 + 2 * g.blockage); return M.what === 'dragcoef' ? raw / Math.max(q, 1e-9) : raw; }); } // under 9 cells across: no number beats a wrong one
+    if (M.what === 'escaped') return p?.read ? Promise.all([f.totals(), p.read()]).then(([t, d]) => { if (t.smoke <= 1e-9) return 0; let a = 0; for (let k = 0; k < d.length; k += 8) a += d[k + 5]; return clamp(1 - a / t.smoke, 0, 1); }) : Promise.resolve(0);
+    return p?.read ? p.read().then((d) => { const c = M.what === 'speed' ? -1 : M.what === 'smoke' ? 5 : 4; let a = 0; for (let k = 0; k < d.length; k += 8) a += c < 0 ? Math.hypot(d[k], d[k + 1], d[k + 2]) : d[k + c]; return a / (d.length / 8); }) : null;
   }
-  async measure(s, dtVideo) {
-    const M = this.scene.measure, sc = this.scene; if (!s.flow || M.what === 'none') return; let v = null, raw = null;
-    if (FORCE.has(M.what) && Math.sqrt(s.b.grid.front) < 9 * s.b.dx) return; // too few cells: no number beats a wrong one
-    if (FORCE.has(M.what)) { const [F] = await s.flow.forces(); if (F) { const g = s.b.grid, q = 0.5 * AIR.rho * sc.place.wind ** 2 * g.front; raw = M.what === 'lift' ? F[1] : F[0]; raw /= 1 + 2 * g.blockage; if (M.what === 'dragcoef') raw /= Math.max(q, 1e-9); s.sum += raw; s.n++; v = s.sum / s.n; } }
-    else if (M.what === 'escaped') { const p = s.probes[0], t = await s.flow.totals(); if (p?.read && t.smoke > 1e-9) { const d = await p.read(); let a = 0; for (let k = 0; k < d.length; k += 8) a += d[k + 5]; v = raw = clamp(1 - a / t.smoke, 0, 1); } else v = raw = 0; }
-    else { const p = s.probes[0]; if (p?.read) { const d = await p.read(), c = M.what === 'speed' ? -1 : M.what === 'smoke' ? 5 : 4; let a = 0; for (let k = 0; k < d.length; k += 8) a += c < 0 ? Math.hypot(d[k], d[k + 1], d[k + 2]) : d[k + c]; raw = a /= d.length / 8; const w = s.value === null || dtVideo === 0 ? 1 : 1 - Math.exp(-dtVideo / (M.what === 'roomtemp' ? 0.05 : 0.45)); v = s.value === null ? a : lerp(s.value, a, w); } }
-    if (v !== null) { s.value = v; s.hist.push([this.t, raw]); }
+  // Take the answer in: steadied a little for the picture, kept as it is for the final average.
+  take(s, raw, t, dtVideo) {
+    if (raw === null || raw === undefined) return; const what = this.scene.measure.what; if (FORCE.has(what)) { s.sum += raw; s.n++; s.value = s.sum / s.n; } else s.value = what === 'escaped' || s.value === null || dtVideo === 0 ? raw : lerp(s.value, raw, 1 - Math.exp(-dtVideo / (what === 'roomtemp' ? 0.05 : 0.45))); s.hist.push([t, raw]);
   }
   // The number that goes on the result card. Air at one spot jumps around, so that is
   // averaged over the last fifth of the run; err says how far such an average can still
@@ -121,25 +124,43 @@ export class Director {
   get over() { return this.k >= this.frames; } // the run is finished
   finals() { return this.sides.map(s => (this.over ? this.settled(s).v : s.value)); }
 
+  // Order everything up to frame k: the air, the numbers and, if wanted, its pictures.
+  async send(k, pictures) {
+    const N = this.frames, run = this.scene.time.run, tOf = (q) => run * clamp(q / N, 0, 1), got = [], off = () => this.stop || this.halt;
+    if (this.made < 0) { for (const s of this.sides) { await this.advance(s, s.warm); if (off()) return null; got.push([s, 0, 0, quiet(this.ask(s))]); if (s.draw?.n) for (let q = 0; q < 14; q++) this.R.moveStreaks(s.draw, tOf(1) || 1e-3); } this.made = 0; }
+    while (this.made < Math.min(k, N)) { const j = this.made + 1, t = tOf(j), dt = t - tOf(j - 1); for (const s of this.sides) { await this.advance(s, s.warm + t); if (off()) return null; s.flow?.sync?.(); if (s.draw?.n) this.R.moveStreaks(s.draw, dt); got.push([s, t, 1 / this.fps, quiet(this.ask(s))]); } this.made = j; }
+    return { k, t: tOf(k), got, shots: pictures ? this.shoot(k) : null };
+  }
+  order(k, pictures = true) { let j = this.jobs.get(k); if (!j) { j = quiet(this.tail.then(() => (this.stop || this.halt ? null : this.send(k, pictures)))); this.tail = j; this.jobs.set(k, j); } return j; }
+  // Wait for everything ordered up to frame k and take the numbers in, in order. Returns frame k's order, or null when stopped.
+  async arrive(k) {
+    let last = null; for (const q of [...this.jobs.keys()].sort((a, b) => a - b)) { if (q > k) break; last = await this.jobs.get(q); this.jobs.delete(q); if (!last) return null; for (const [s, t, dt, p] of last.got) { const v = p ? await p : null; if (!this.halt) this.take(s, v, t, dt); } } return last;
+  }
   // Bring everything to frame k and draw it into canvas context c (full format size times this.scale).
   async frame(k, c) {
-    const sc = this.scene, run = sc.time.run, N = this.frames, tOf = (q) => run * clamp(q / N, 0, 1); if (k < this.k) { for (const s of this.sides) { s.flow?.reset(); s.value = null; s.sum = s.n = 0; s.hist = []; s.since = 0; s.sniff = -1; for (const v of s.b.air.vents) { v.back = null; v.help = 0; v.push.thrust = 0; v.got = undefined; } } this.k = -1; }
-    if (this.k < 0) { for (const s of this.sides) { if (s.warm) { await this.advance(s, s.warm); } await this.measure(s, 0); if (s.draw.n) for (let q = 0; q < 14; q++) this.R.moveStreaks(s.draw, tOf(1) || 1e-3); } this.k = 0; }
-    while (this.k < Math.min(k, N)) { this.k++; const t = tOf(this.k), dt = t - this.t; this.t = t; for (const s of this.sides) { if (this.stop) return; await this.advance(s, s.warm + t); s.flow?.sync?.(); if (s.draw.n) this.R.moveStreaks(s.draw, dt); await this.measure(s, 1 / this.fps); } }
-    if (k === 0) this.t = 0; this.k = Math.max(this.k, k); await this.paint(k, c);
+    if (k < this.k) { await this.tail.catch(() => {}); for (const s of this.sides) s.flow?.reset(); this.rewind(); }
+    const f = this.sides[0]?.flow, ahead = f && !f.twin ? AHEAD : 0; if (k === this.k) { await this.paint(k, c); return; } for (let q = k; q <= Math.min(k + ahead, this.total - 1); q++) this.order(q);
+    const o = await this.arrive(k); if (!o) return; this.k = k; this.t = o.t; await this.put(k, c, o.shots);
   }
   // Only the numbers, no pictures: for checking one detail level against another.
-  async numbers(onStep = null) { const N = this.frames, run = this.scene.time.run; for (const s of this.sides) { if (s.warm) await this.advance(s, s.warm); await this.measure(s, 0); } for (let k = 1; k <= N; k++) { const t = run * k / N; this.t = t; this.k = k; for (const s of this.sides) { if (this.stop) return null; await this.advance(s, s.warm + t); await this.measure(s, 1 / this.fps); } onStep?.(k, N); } return this.finals(); }
+  async numbers(onStep = null) { const N = this.frames, far = this.sides[0]?.flow?.twin ? 0 : 6; for (let k = 0; k <= N; k++) { for (let q = k; q <= Math.min(k + far, N); q++) this.order(q, false); const o = await this.arrive(k); if (!o) return null; this.k = k; this.t = o.t; onStep?.(k, N); } return this.finals(); }
   swingAt(u) { const orb = this.scene.show.camera.orbit; return this.scene.show.look === 'slice' ? 0 : orb > 40 ? orb * (u - 0.5) : 0.5 * orb * Math.sin((u - 0.5) * Math.PI); } // u: 0 start of the video, 1 end
-  async paint(k, c) {
-    const sc = this.scene, N = this.frames, L = this.L, T = k / this.fps, total = this.total / this.fps, th = THEMES[sc.theme] || THEMES.night, sh = sc.show, images = [], marks = [], swing = this.swingAt(T / Math.max(total, 1e-3));
+  // Draw the air as it is now, at once (camera moves in the app's still picture).
+  async paint(k, c) { await this.put(k, c, this.shoot(k)); }
+  // Order the pictures of frame k, one per side: [{ px: promise of pixels, w, h, mark }]
+  shoot(k) {
+    const sc = this.scene, L = this.L, T = k / this.fps, total = this.total / this.fps, th = THEMES[sc.theme] || THEMES.night, sh = sc.show, shots = [], swing = this.swingAt(T / Math.max(total, 1e-3));
     const room = sc.place.type === 'room', scale = SCALES[sh.scale] ? sh.scale : 'heat', T0 = sc.place.air;
     for (let i = 0; i < this.sides.length; i++) {
       const s = this.sides[i], p = L.panels[i], w = Math.max(16, Math.round(p.w * this.scale)), h = Math.max(16, Math.round(p.ih * this.scale)), flat = sh.look === 'slice', cam = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + swing, fit: s.zoomTo ||= fitFor([0, 0.25, 0.5, 0.75, 1].map(u => frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + this.swingAt(u) }).raw), this.cam.zoom) }); s.flow?.sync?.();
       const base = sh.what === 'heat' ? s.b.side.place.air : 0, lo = this.range[0] - base, hi = this.range[1] - base, tw = this.towardCamera(s.axis), nrm = [0, 0, 0]; nrm[s.axis] = tw; const cut = flat || sh.cut ? { n: nrm, w: s.sliceAt * tw + 0.02 * s.b.dx } : null; void T0;
-      const px = await this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'smoke' ? (sh.what === 'smoke' ? 9 : 2.2) * 4 / Math.max(...s.b.roomBox.hi.map((v, a) => v - s.b.roomBox.lo[a])) * (room ? 1 : 1.6) : 0, streak: sh.streaks ? Math.max(1.3, (p.w > 700 ? 2.5 : 2) * this.scale) : 0, streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 });
-      images.push(this.env.toDrawable(px, w, h)); const m = s.b.mark ? cam.project(s.b.mark) : null; marks.push(m ? [m[0] / w, m[1] / h] : null);
+      const px = quiet(this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'smoke' ? (sh.what === 'smoke' ? 9 : 2.2) * 4 / Math.max(...s.b.roomBox.hi.map((v, a) => v - s.b.roomBox.lo[a])) * (room ? 1 : 1.6) : 0, streak: sh.streaks ? Math.max(1.3, (p.w > 700 ? 2.5 : 2) * this.scale) : 0, streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 })); const m = s.b.mark ? cam.project(s.b.mark) : null; shots.push({ px, w, h, mark: m ? [m[0] / w, m[1] / h] : null });
     }
+    return shots;
+  }
+  // Put frame k together in canvas context c: pictures, words, numbers.
+  async put(k, c, shots) {
+    const sc = this.scene, N = this.frames, L = this.L, T = k / this.fps, images = [], marks = shots.map(q => q.mark); for (const q of shots) images.push(this.env.toDrawable(await q.px, q.w, q.h)); if (this.halt) return;
     const inResult = k >= N && this.hold > 0, vals = this.values(inResult ? ease((k - N) / this.fps / 0.5) : 0), win = inResult ? this.winner() : null; c.save(); c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     compose(c, this.env, L, sc, { images, T, t: Math.min(this.t, sc.time.run), run: sc.time.run, clip: sc.time.clip, values: vals, marks, legend: this.legend(), phase: inResult ? 'result' : 'run', R: (k - N) / this.fps, winner: win, result: inResult ? this.resultText() : '', handle: this.handle, safe: this.safe, note: inResult && this.averaged() ? this.averaged() : sc.note || this.noteText() }); c.restore();
   }

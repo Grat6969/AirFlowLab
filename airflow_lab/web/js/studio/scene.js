@@ -5,7 +5,7 @@
 // toward the viewer. turn: 0 faces the viewer, 90 faces right, 180 faces away,
 // 270 faces left. Wind always blows left to right (+x).
 
-import { KIND, MAT, MAX_MATS, AIR, C, cellWord, buildForceList, markSmooth } from './flow.js';
+import { spinUp, KIND, MAT, MAX_MATS, AIR, C, cellWord, buildForceList, markSmooth } from './flow.js';
 import { THINGS, buildThing, optionsOf } from './things.js';
 import { Builder, transformed, mul, move, rot, scaleM, fillInside, fillSheet, fillSolid, bounds } from './mesh.js';
 
@@ -179,9 +179,10 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
   const walls = markSmooth(nx, ny, nz, cellsOut, { body: windy ? (c) => solidOf[c] > 0 : null });
   const matArr = new Float32Array(mats.length * MAT);
   const air = { // refresh materials for simulated time t (s): fans spin up, flushes end
-    at(t) { const up = Math.min(1, 0.15 + t / 0.4); for (const { m, list, near, sp } of live) { const a = mats[m]; a.fill(0); if (near) a[12] = slip; if (sp) a[15] = 0.02; for (const e of list) { if ((e.until !== undefined && t > e.until) || (e.from !== undefined && t < e.from)) continue; if (e.dir) { a[0] = e.dir[0]; a[1] = e.dir[1]; a[2] = e.dir[2]; if (e.thrust !== undefined) { a[4] = 2e-4; a[3] = e.thrust * up * up / a[4]; } else { a[3] = Math.min(e.speed * up / vs, 0.2); a[4] = e.relax; } } if (e.porous) a[5] += e.porous; if (e.heat) a[6] += e.heat * dt; if (e.smoke) a[7] += e.smoke * dt; if (e.hold !== undefined) { a[8] = e.hold; a[9] = 0.05; } if (e.holdS) { a[10] = 1; a[11] = 0.05; } } } for (const v of vents) { const a = mats[v.out.m], b = mats[v.in.m], w = v.back || { T: T0, S: 0, p: 0 }, k = up * Math.max(0.5, Math.min(1.5, 1 + 25 * w.p)); for (let c = 0; c < 3; c++) { a[c] = v.out.u[c] * up; b[c] = v.in.u[c] * k; } a[4] = T0 + (w.T - T0) * k / up + v.dT; a[5] = w.S * k / up; } mats.forEach((a, i) => matArr.set(a, i * MAT)); return matArr; }, vents,
+    at(t) { const up = spinUp(t); for (const { m, list, near, sp } of live) { const a = mats[m]; a.fill(0); if (near) a[12] = slip; if (sp) a[15] = 0.02; for (const e of list) { if ((e.until !== undefined && t > e.until) || (e.from !== undefined && t < e.from)) continue; if (e.dir) { a[0] = e.dir[0]; a[1] = e.dir[1]; a[2] = e.dir[2]; if (e.thrust !== undefined) { a[4] = 2e-4; a[3] = e.thrust * up * up / a[4]; } else { a[3] = Math.min(e.speed * up / vs, 0.2); a[4] = e.relax; } } if (e.porous) a[5] += e.porous; if (e.heat) a[6] += e.heat * dt; if (e.smoke) a[7] += e.smoke * dt; if (e.hold !== undefined) { a[8] = e.hold; a[9] = 0.05; } if (e.holdS) { a[10] = 1; a[11] = 0.05; } } } for (const v of vents) { const a = mats[v.out.m], b = mats[v.in.m], w = v.back || { T: T0, S: 0, p: 0 }, k = up * Math.max(0.5, Math.min(1.5, 1 + 25 * w.p)); for (let c = 0; c < 3; c++) { a[c] = v.out.u[c] * up; b[c] = v.in.u[c] * k; } a[4] = T0 + (w.T - T0) * k / up + v.dT; a[5] = w.S * k / up; } mats.forEach((a, i) => matArr.set(a, i * MAT)); return matArr; }, vents,
     get changes() { return live.some(l => l.list.some(e => e.until !== undefined || e.from !== undefined)); }, list: live,
   };
+  for (const v of vents) v.push.mats = live.filter(l => l.list.findLast(e => e.dir) === v.push).map(l => l.m); // where its jet is helped along
   air.at(0);
   // ---- measuring
   const M = scene.measure, probes = [], spot = (at) => { if (Array.isArray(at)) return at.map((v, a) => v + D.off[a]); const q = placed.find(r => r.t.id === at); if (!q) return null; if (q.t.what === 'person') return pointOf(q.m, HEAD[q.o.pose]); const b = q.box; return [(b.lo[0] + b.hi[0]) / 2, b.hi[1] + 0.15 * q.t.size, (b.lo[2] + b.hi[2]) / 2]; };
