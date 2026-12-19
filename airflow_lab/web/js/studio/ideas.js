@@ -19,10 +19,10 @@ export const IDEAS = [
     sides: [{ label: 'No truck', change: { truck: { hide: true } } }, { label: 'Truck' }],
     show: { what: 'heat' }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 90, clip: 12 } } },
   { id: 'balloon-room', group: 'Wrong room', scene: {
-    title: 'Hot air balloon in the living room', question: 'How warm does the couch get?',
+    title: 'Hot air balloon in the living room', question: 'How warm is the couch after 15 minutes?',
     place: { type: 'room', size: [20, 22.5, 18], air: 18, floor: 'wood' },
     things: [{ id: 'balloon', what: 'balloon', at: [10, 8.5] }, { id: 'couch', what: 'couch', at: [3, 13.5], turn: 60 }, seated('couch', [3.05, 13.5], 60), { id: 'tv', what: 'tv', at: [6.5, 0.4] }, { id: 'shelf', what: 'bookshelf', at: [2.5, 0.2] }],
-    show: { what: 'heat', camera: { orbit: 24 } }, measure: { what: 'temp', at: 'you', say: 'air at your face' }, time: { run: 240, clip: 14 }, note: 'The balloon fabric is held at 60°C (140°F), a typical in-flight value' } },
+    show: { what: 'heat', range: [17, 45], cut: true, camera: { orbit: 24 } }, measure: { what: 'temp', at: 'you', say: 'air at your face' }, result: 'Heat goes up. Your couch: {A}', time: { run: 900, clip: 14 }, note: 'Balloon air 212°F, fabric 140°F, walls insulated' } },
   { id: 'cows-heater', group: 'Wrong room', scene: {
     title: 'How many cows make one space heater?', question: 'Same cold garage, 3 minutes',
     place: { type: 'room', size: [6, 3, 5], air: 5, floor: 'concrete' },
@@ -57,12 +57,12 @@ export const IDEAS = [
     title: 'Tailgate up or down?', question: 'Pickup truck at 65 mph',
     place: { type: 'road', wind: 29 }, things: [{ id: 'truck', what: 'pickup', at: [0, 0] }],
     sides: [{ label: 'Up' }, { label: 'Down', change: { truck: { opts: { tailgate: 'down' } } } }, { label: 'Off', change: { truck: { opts: { tailgate: 'off' } } } }, { label: 'Bed cover', change: { truck: { opts: { cover: true } } } }],
-    measure: { what: 'drag' }, time: { run: 1.6, clip: 12 }, detail: 'best' } },
+    measure: { what: 'drag' }, time: { run: 1.6, clip: 12 }, detail: 'best', note: 'Tunnel tests on real pickups also find only a 1 to 5% difference' } },
   { id: 'furniture-race', group: 'Wind tunnel', scene: {
     title: 'Which furniture is the most aerodynamic?', question: 'All of it at 60 mph',
     place: { type: 'road', wind: 26.8 }, things: [{ id: 'couch', what: 'couch', at: [0, 0], turn: 270 }, { id: 'tub', what: 'bathtub', at: [0, 0], turn: 0, hide: true }, { id: 'fridge', what: 'fridge', at: [0, 0], hide: true, opts: { on: false } }, { id: 'toilet', what: 'toilet', at: [0, 0], hide: true, opts: { lid: 'down', flush: false } }].map(t => ({ ...t, turn: 270, heat: null })),
     sides: [{ label: 'Couch' }, { label: 'Bathtub', change: { couch: { hide: true }, tub: { hide: false } } }, { label: 'Fridge', change: { couch: { hide: true }, fridge: { hide: false } } }, { label: 'Toilet', change: { couch: { hide: true }, toilet: { hide: false } } }],
-    measure: { what: 'dragcoef', say: 'drag coefficient' }, time: { run: 0.8, clip: 12 } } },
+    measure: { what: 'dragcoef', say: 'drag coefficient' }, time: { run: 0.8, clip: 12 }, detail: 'best' } },
   { id: 'trex-bus', group: 'Wind tunnel', scene: {
     title: 'T. rex vs school bus', question: 'Who fights more wind at 25 mph?',
     place: { type: 'road', wind: 11.2 }, things: [{ id: 'rex', what: 'trex', at: [0, 0] }, { id: 'bus', what: 'bus', at: [0, 0], hide: true }],
@@ -155,7 +155,7 @@ export const IDEAS = [
     show: { what: 'smoke' }, measure: { what: 'smoke', at: [-0.8, 1.2, 0.1], radius: 0.2, say: 'smell at nose height', best: 'low' }, time: { run: 60, clip: 11 } } },
   { id: 'balloon-flip', group: 'Fire and smoke', scene: {
     title: 'Hot air balloon, upside down', question: 'How long does the heat stay in?',
-    place: { type: 'outdoors', air: 15, floor: 'grass', size: [34, 46, 30] }, things: [{ id: 'b', what: 'balloon', at: [0, 0], opts: { keep: false } }],
+    place: { type: 'outdoors', air: 15, floor: 'grass', size: [34, 46, 30] }, things: [{ id: 'b', what: 'balloon', at: [0, 0], opts: { keep: false }, heat: null }],
     sides: [{ label: 'Right side up' }, { label: 'Upside down', change: { b: { tip: 180, y: 21.4 } } }],
     show: { what: 'heat', range: [15, 100], camera: { orbit: 16 } }, measure: { what: 'temp', at: [0, 10.7, 0], radius: 2, say: 'middle of the balloon', best: 'high' }, time: { run: 25, clip: 12 } } },
   { id: 'cooling-tower', group: 'Fire and smoke', scene: {

@@ -220,7 +220,7 @@
   "group": "Wrong room",
   "scene": {
    "title": "Hot air balloon in the living room",
-   "question": "How warm does the couch get?",
+   "question": "How warm is the couch after 15 minutes?",
    "place": {
     "type": "room",
     "size": [
@@ -281,6 +281,11 @@
    ],
    "show": {
     "what": "heat",
+    "range": [
+     17,
+     45
+    ],
+    "cut": true,
     "camera": {
      "orbit": 24
     }
@@ -290,11 +295,12 @@
     "at": "you",
     "say": "air at your face"
    },
+   "result": "Heat goes up. Your couch: {A}",
    "time": {
-    "run": 240,
+    "run": 900,
     "clip": 14
    },
-   "note": "The balloon fabric is held at 60°C (140°F), a typical in-flight value"
+   "note": "Balloon air 212°F, fabric 140°F, walls insulated"
   }
  },
  {
@@ -861,7 +867,8 @@
     "run": 1.6,
     "clip": 12
    },
-   "detail": "best"
+   "detail": "best",
+   "note": "Tunnel tests on real pickups also find only a 1 to 5% difference"
   }
  },
  {
@@ -971,7 +978,8 @@
    "time": {
     "run": 0.8,
     "clip": 12
-   }
+   },
+   "detail": "best"
   }
  },
  {
@@ -2365,7 +2373,8 @@
      ],
      "opts": {
       "keep": false
-     }
+     },
+     "heat": null
     }
    ],
    "sides": [

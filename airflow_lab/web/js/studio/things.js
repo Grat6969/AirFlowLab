@@ -268,7 +268,8 @@ export const THINGS = {
   bus: { label: 'School bus', group: 'Vehicles', make: bus },
   plane: { label: 'Small plane', group: 'Vehicles', make: plane },
   rocket: { label: 'Rocket', group: 'Vehicles', make: rocket },
-  balloon: { label: 'Hot air balloon', group: 'Vehicles', make: balloon, opts: { air: N('Air inside', 100, 20, 120, 5, '°C'), keep: B('Keep that air hot', true), burner: B('Burner on', false), paint: P('Colors', 0, [0, 1, 2]) }, start: (o) => [{ zone: 'hot', temp: o.air }], air: (o) => [...(o.keep ? [{ zone: 'hot', hold: o.air }] : []), ...(o.burner ? [{ zone: 'flame', watts: 150000, push: [0, 1, 0], speed: 3 }] : [])] },
+  // thin fabric sits about halfway between the air inside (100) and outside (20)
+  balloon: { label: 'Hot air balloon', group: 'Vehicles', make: balloon, opts: { air: N('Air inside', 100, 20, 120, 5, '°C'), keep: B('Keep that air hot', true), burner: B('Burner on', false), paint: P('Colors', 0, [0, 1, 2]) }, heat: { temp: 60 }, start: (o) => [{ zone: 'hot', temp: o.air }], air: (o) => [...(o.keep ? [{ zone: 'hot', hold: o.air }] : []), ...(o.burner ? [{ zone: 'flame', watts: 150000, push: [0, 1, 0], speed: 3 }] : [])] },
   ufo: { label: 'Flying saucer', group: 'Vehicles', make: ufo, opts: { thrust: N('Downwash', 0, 0, 25, 1, 'm/s') }, air: (o) => (o.thrust > 0 ? [{ zone: 'jet', vent: 'out', push: [0, -1, 0], speed: o.thrust, area: 0.785 }, { zone: 'top', vent: 'in', push: [0, -1, 0] }] : []) },
   cart: { label: 'Shopping cart', group: 'Vehicles', make: shelfcart },
   // animals and people

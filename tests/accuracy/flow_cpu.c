@@ -19,7 +19,7 @@ int prep(uint32_t *cells, int nx, int ny, int nz, int *special) { // link bits, 
   for (int i = 0; i < n; i++) { uint32_t fl = cells[i] & 0xffec0000u; if (KIND(fl) == 1) continue; if (KIND(fl) != 0) { special[m++] = i; continue; } }
 #pragma omp parallel for schedule(static)
   for (int i = 0; i < n; i++) { uint32_t fl = cells[i] & 0xffec0000u; if (KIND(fl) != 0) continue; uint32_t b = 0;
-    for (int q = 1; q < 19; q++) { uint32_t k = KIND7(cells[i - C[q][0] - C[q][1] * sy - C[q][2] * sz]); if ((k & 3) == 1) b |= 1u << (q - 1); else if (k == 7) b |= (1u << (q - 1)) | 0x100000u; } cells[i] = fl | b; }
+    for (int q = 1; q < 19; q++) { uint32_t k = KIND7(cells[i - C[q][0] - C[q][1] * sy - C[q][2] * sz]); int shut = (k & 3) == 1; if (!shut && q > 6) { int o[3] = {C[q][0], C[q][1] * sy, C[q][2] * sz}; shut = 1; for (int a = 0; a < 3; a++) if (o[a] && KIND(cells[i - o[a]]) != 1) shut = 0; } if (shut) b |= 1u << (q - 1); else if (k == 7) b |= (1u << (q - 1)) | 0x100000u; } cells[i] = fl | b; }
   return m;
 }
 static void ends(Params *P, float *fin, float *fout, uint32_t *cells, float *mats, float *vel, float *prs, int *sp, int m) {

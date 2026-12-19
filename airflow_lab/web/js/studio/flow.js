@@ -193,13 +193,16 @@ ${[['x', 1], ['y', g.nx], ['z', g.nx * g.ny]].flatMap(([a, st]) => [-1, 1].map(s
 `;
 
 // ---------- housekeeping passes ----------
+// The two cells a diagonal step squeezes between. When both are solid the step is blocked too,
+// or air would leak through the corners of a sheet one cell thick.
+const corners = (g, q) => (C[q].filter(v => v).length < 2 ? [] : C[q].map((v, a) => v * [1, g.nx, g.nx * g.ny][a]).filter(v => v));
 const PREP = (g) => HEAD(g) + /* wgsl */`
 @group(0) @binding(1) var<storage, read> raw: array<u32>;
 @group(0) @binding(2) var<storage, read_write> cells: array<u32>;
 ${ENTRY} {
   _ = P.n; let i = at(wg, nwg, lid); if (i >= N) { return; }
   let c = raw[i]; if (kindOf(c) != 0u) { cells[i] = c & 0xfffc0000u; return; } var b = c & 0xffe00000u;
-${QS.map(q => `  { let k = (raw[i + ${u32(-offset(g, q))}] >> 18u) & 7u; if ((k & 3u) == 1u) { b |= ${1 << (q - 1)}u; } else if (k == 7u) { b |= ${((1 << (q - 1)) | 0x100000) >>> 0}u; } }`).join('\n')}
+${QS.map(q => `  { let k = (raw[i + ${u32(-offset(g, q))}] >> 18u) & 7u; if ((k & 3u) == 1u${corners(g, q).length ? ` || (${corners(g, q).map(o => `((raw[i + ${u32(-o)}] >> 18u) & 3u) == 1u`).join(' && ')})` : ''}) { b |= ${1 << (q - 1)}u; } else if (k == 7u) { b |= ${((1 << (q - 1)) | 0x100000) >>> 0}u; } }`).join('\n')}
   cells[i] = b;
 }
 `;
