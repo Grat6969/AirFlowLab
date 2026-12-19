@@ -11,6 +11,7 @@ for (const { id, scene: raw } of IDEAS) {
     for (const p of b.probes) assert.ok(p.list.length, `${id} side ${k}: nothing to measure (${b.warnings.join(' ')})`);
     for (const c of b.probes.flatMap(p => p.list.slice(0, 200))) assert.equal((b.grid.cells[c] >>> 18) & 3, KIND.FLUID, `${id}: measuring inside something solid`);
     if (['drag', 'dragcoef', 'lift'].includes(scene.measure.what)) assert.ok(b.grid.forceList.length, `${id}: no surface to weigh`);
+    if (b.tunnel) { const { nx, ny, cells, mats } = b.grid, st = [1, nx, nx * ny]; cells.forEach((w, c) => { if ((w >>> 18) & 3 || !mats[16 * ((w >>> 21) & 1023) + 12]) return; for (let z = -1; z < 2; z++) for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) assert.ok(!(x && y && z) && b.solidOf[c + x + y * st[1] + z * st[2]] ? false : true, `${id}: the moving road touches the thing on it`); }); }
   });
 }
 for (const [name, T] of Object.entries(THINGS)) { const m = buildThing(name, {}).mesh, B = m.box || bounds(m); assert.ok(B.hi.every((v, a) => v > B.lo[a]), `${name} has no size`); assert.ok(T.hang || B.lo[1] > -0.12, `${name} sinks into the floor (${B.lo[1]})`); assert.ok(m.pos.every(Number.isFinite), `${name} has broken points`); }

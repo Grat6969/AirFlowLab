@@ -5,7 +5,7 @@
 // toward the viewer. turn: 0 faces the viewer, 90 faces right, 180 faces away,
 // 270 faces left. Wind always blows left to right (+x).
 
-import { KIND, MAT, MAX_MATS, AIR, cellWord, buildForceList, markSmooth } from './flow.js';
+import { KIND, MAT, MAX_MATS, AIR, C, cellWord, buildForceList, markSmooth } from './flow.js';
 import { THINGS, buildThing, optionsOf } from './things.js';
 import { Builder, transformed, mul, move, rot, scaleM, fillInside, fillSheet, fillSolid, bounds } from './mesh.js';
 
@@ -170,7 +170,10 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
   for (const q of placed) { const h = q.t.heat, e = q.air.find(a => a.surface), sm = e ? e.smoke / Math.max(1, faces[q.i]) / dx ** 3 * 0.02 * dt * 2 : 0; if (!h && !sm) continue; if (!faces[q.i]) { if (h) warnings.push(`${q.t.label || q.T.label} doesn't touch any air, so its heat goes nowhere.`); continue; } solidMat.set(q.i, h?.temp !== undefined ? addMat({ 0: 1, 1: h.temp, 3: sm }) : addMat({ 0: 2, 2: h ? h.watts * (1 - (h.radiant || 0)) / faces[q.i] * dt * 2 / (AIR.rho * AIR.cp * dx ** 3) : 0, 3: sm })); }
   // air cells that touch a moving road or the tunnel's sides
   const slip = tunnel ? p.wind / vs : 0, ends = windy ? Math.round(nx * 0.07) : 0; const comboMat = new Map(), matOfCombo = (id, near, sp) => { const key = id * 4 + (near ? 2 : 0) + (sp ? 1 : 0); if (!comboMat.has(key)) { const m = addMat({}); comboMat.set(key, m); live.push({ m, list: combos[id], near, sp }); } return comboMat.get(key); };
-  const cellsOut = new Uint32Array(n); for (let c = 0; c < n; c++) { const kd = word[c]; if (kd === KIND.SOLID) { cellsOut[c] = cellWord(KIND.SOLID, solidOf[c] ? solidMat.get(solidOf[c]) || 0 : ringMat[c]); continue; } if (kd !== KIND.FLUID) { cellsOut[c] = cellWord(kd, ringMat[c]); continue; } const x = c % nx; let near = false, sp = false; if (windy) { const y = Math.floor(c / nx) % ny, z = Math.floor(c / sz); sp = x > nx - 2 - ends; if (tunnel) near = y === 1 || y === ny - 2 || z === 1 || z === nz - 2; } cellsOut[c] = fx[c] || near || sp ? cellWord(KIND.FLUID, matOfCombo(fx[c], near, sp)) : 0; }
+  // the solver gives a cell one wall speed for everything it touches, so cells that also touch a
+  // thing keep still walls, or the moving road would shove the thing along
+  const round = C.slice(1).map(q => q[0] + sy * q[1] + sz * q[2]), beside = (c) => round.some(d => solidOf[c + d] > 0);
+  const cellsOut = new Uint32Array(n); for (let c = 0; c < n; c++) { const kd = word[c]; if (kd === KIND.SOLID) { cellsOut[c] = cellWord(KIND.SOLID, solidOf[c] ? solidMat.get(solidOf[c]) || 0 : ringMat[c]); continue; } if (kd !== KIND.FLUID) { cellsOut[c] = cellWord(kd, ringMat[c]); continue; } const x = c % nx; let near = false, sp = false; if (windy) { const y = Math.floor(c / nx) % ny, z = Math.floor(c / sz); sp = x > nx - 2 - ends; if (tunnel) near = (y === 1 || y === ny - 2 || z === 1 || z === nz - 2) && !beside(c); } cellsOut[c] = fx[c] || near || sp ? cellWord(KIND.FLUID, matOfCombo(fx[c], near, sp)) : 0; }
   if (mats.length > MAX_MATS) throw new Error('Too many different things in this clip.');
   const walls = markSmooth(nx, ny, nz, cellsOut, { body: windy ? (c) => solidOf[c] > 0 : null });
   const matArr = new Float32Array(mats.length * MAT);
