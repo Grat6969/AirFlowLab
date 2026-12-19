@@ -28,7 +28,7 @@ MAX_FILE = 2 * 1024 * 1024 * 1024  # one video or model
 SHARE_SECONDS = 20 * 60
 MODEL_KINDS = (".stl", ".obj", ".ply", ".glb")
 KINDS = {"mp4": "video/mp4", "jpg": "image/jpeg"}
-SETTINGS = {"handle": str, "tags": str, "units": str, "format": str, "fps": (int, float), "rate": (int, float), "live": (int, float),
+SETTINGS = {"handle": str, "tags": str, "units": str, "format": str, "fps": (int, float), "rate": (int, float), "live": (int, float), "big": (int, float),
             "music": (int, float), "voice": (int, float), "wind": (int, float), "chime": (int, float)}
 
 

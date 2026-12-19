@@ -4,13 +4,14 @@
 
 **Clip Studio** uses the whole graphics card, shows the whole room, and lets you move everything with the mouse.
 
-- **Faster.** The app used to wait for an answer after every small piece of work, so the card sat idle most of the time. Now there is always more work waiting for it. Drafts gain the most. The numbers come out the same as before.
+- **Faster.** The app used to wait for an answer after every small piece of work, so the card sat idle most of the time. Now there is always more work waiting for it. Drafts gain the most. The air itself is worked out the same way as before.
 - **The whole room.** Clips show the air everywhere in the room as colored haze and particles, not on one sheet. The sheet is still there: Show > One sheet.
 - **Particles.** A slider (or type a number, up to 50,000), their color, and how strong the color in the air is.
 - **Drag anything in the picture**: things, people, windows, doors, the measuring point, the sheet. The yellow dot turns, the arrow lifts, corner dots resize a window. Whoever sits on a couch comes along. The floor plan does it too.
 - **Add and place.** Add > Air speed at a spot (or temperature, smoke, a window, a door, any thing), then click where it goes.
 - **Live air.** The clip runs right in the picture at low detail while you change it. It pauses when you switch to another window, so a game gets the whole card.
 - **Bigger picture** for placing things. The video keeps its shape.
+- **Fixed:** people on a couch or chair floated about a foot and a half above it, so their air was measured that much too high. Remake clips where someone sits.
 
 ## 0.2.0
 
