@@ -36,8 +36,9 @@ struct View {
   look: vec4f,     // volume density, streak width (pixels), seconds, clip on
   size: vec4f,     // pixels w, h, ambient, 1 = there is simulated air
   bg: vec4f,       // background colour (linear)
-  still: vec4f,    // field value of untouched air, which stays clear in the haze
+  still: vec4f,    // field value of untouched air, which stays clear in the haze; metres over which the air fades at the edge of what is simulated (0 in rooms); value of untouched air outside the room
   plane: vec4f,    // slice axis, position, spacing of floor grid, floor kind
+  lo: vec4f, hi: vec4f, // the room inside the box that is simulated
 };
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var lin: sampler;
@@ -54,10 +55,11 @@ fn untone(c: vec3f) -> vec3f { return pow(c, vec3f(1.0 / 2.2)); }
 
 // how thick and what colour the haze is at a point: clear where the air is untouched
 const HAZE = /* wgsl */`
+fn edge(p: vec3f) -> f32 { let e = min(min(p.x, V.dim.x - p.x), min(min(p.z, V.dim.z - p.z), V.dim.y - p.y)); return select(smoothstep(0.0, 1.0, e / max(V.still.y, 1e-3)), 1.0, V.still.y <= 0.0); }
 fn hazeAt(p: vec3f, f: vec4f) -> vec4f {
-  if (V.range.x > 2.5) { let x = extraAt(p); let w = x.g / max(x.a, 1e-3); return vec4f(scaleCol(0.5 + 0.5 * w), smoothstep(0.35, 0.9, w)); }
-  let u = (fieldValue(f) - V.range.y) / (V.range.z - V.range.y); let z0 = clamp((V.still.x - V.range.y) / (V.range.z - V.range.y), 0.0, 1.0);
-  let dev = abs(u - z0) / max(max(z0, 1.0 - z0), 1e-3); return vec4f(scaleCol(u), smoothstep(0.03, 0.9, dev) * (0.35 + 0.9 * min(dev, 1.5)));
+  if (V.range.x > 2.5) { let x = extraAt(p); let w = x.g / max(x.a, 1e-3); return vec4f(scaleCol(0.5 + 0.5 * w), edge(p) * smoothstep(0.35, 0.9, w)); }
+  let u = (fieldValue(f) - V.range.y) / (V.range.z - V.range.y); let outside = any(p < V.lo.xyz) || any(p > V.hi.xyz); let z0 = clamp((select(V.still.x, V.still.z, outside) - V.range.y) / (V.range.z - V.range.y), 0.0, 1.0);
+  let dev = abs(u - z0) / max(max(z0, 1.0 - z0), 1e-3); return vec4f(scaleCol(u), edge(p) * smoothstep(0.03, 0.9, dev) * (0.35 + 0.9 * min(dev, 1.5)));
 }
 `;
 const PACK = /* wgsl */`
@@ -267,7 +269,7 @@ fn through(p: vec3f) -> f32 {
   let f = 1.0 - (f32(k) + q.x) / f32(H - 1u); let c = select(a, b, q.x > 0.5); let near = select(1.0, clamp(S.depth / max(c.w, 1e-3), 0.55, 1.7), S.depth > 0.0); let wd = (V.look.y * (0.35 + 0.65 * f) + 1.0) * near; // nearer ones a little bigger
   var o: SO; o.pos = vec4f(c.xy + (nrm * q.y * wd) / (V.size.xy * 0.5) * c.w, c.z - 0.0002 * c.w, c.w); o.v = q.y * wd / near; o.w = select(A.xyz, B.xyz, q.x > 0.5);
   let g = age[id]; let fade = smoothstep(0.0, 6.0, g.x) * smoothstep(0.0, 8.0, g.y - g.x);
-  o.a = f * fade * smoothstep(0.02, 0.22, A.w / S.speed) * select(0.0, 1.0, l > 0.02); if (a.w <= 0.0 || b.w <= 0.0) { o.a = 0.0; } if (o.a > 0.01) { o.a *= through(o.w); } return o;
+  o.a = f * fade * smoothstep(0.02, 0.22, A.w / S.speed) * select(0.0, 1.0, l > 0.02); if (a.w <= 0.0 || b.w <= 0.0) { o.a = 0.0; } o.a *= edge(o.w); if (o.a > 0.01) { o.a *= through(o.w); } return o;
 }
 fn paint(i: SO) -> vec4f {
   if (V.look.w > 0.5 && dot(V.clip.xyz, i.w) > V.clip.w + 0.02) { return vec4f(0.0); }
@@ -363,7 +365,7 @@ export class Renderer {
     this.luts = new Map(); this.targets = new Map(); this.frame = 0;
   }
   lut(name) { let t = this.luts.get(name); if (!t) { t = this.device.createTexture({ size: [256, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }); this.device.queue.writeTexture({ texture: t }, scaleLUT(name), { bytesPerRow: 1024 }, [256, 1]); this.luts.set(name, t); } return t; }
-  target(w, h) { const k = w + 'x' + h; let t = this.targets.get(k); if (!t) { const d = this.device, R = GPUTextureUsage.RENDER_ATTACHMENT; const row = Math.ceil(w * 4 / 256) * 256; t = { w, h, row, ms: d.createTexture({ size: [w, h], sampleCount: 4, format: this.fmt, usage: R }), out: d.createTexture({ size: [w, h], format: this.fmt, usage: R | GPUTextureUsage.COPY_SRC }), z: d.createTexture({ size: [w, h], sampleCount: 4, format: 'depth24plus', usage: R | GPUTextureUsage.TEXTURE_BINDING }), pool: [] }; t.zBG = d.createBindGroup({ layout: this.bglD, entries: [{ binding: 0, resource: t.z.createView() }] }); this.targets.set(k, t); } return t; }
+  target(w, h) { const k = w + 'x' + h; let t = this.targets.get(k); if (!t) { const d = this.device, R = GPUTextureUsage.RENDER_ATTACHMENT; const row = Math.ceil(w * 4 / 256) * 256; t = { w, h, row, ms: d.createTexture({ size: [w, h], sampleCount: 4, format: this.fmt, usage: R }), out: d.createTexture({ size: [w, h], format: this.fmt, usage: R | GPUTextureUsage.COPY_SRC }), z: d.createTexture({ size: [w, h], sampleCount: 4, format: 'depth24plus', usage: R | GPUTextureUsage.TEXTURE_BINDING }), pool: [] }; t.zBG = d.createBindGroup({ layout: this.bglD, entries: [{ binding: 0, resource: t.z.createView() }] }); this.targets.set(k, t); if (this.targets.size > 8) { const [old, q] = this.targets.entries().next().value; this.targets.delete(old); for (const b of [q.ms, q.out, q.z, ...q.pool]) b.destroy(); } } else { this.targets.delete(k); this.targets.set(k, t); } return t; } // the last few sizes are kept
 
   // Per-side drawing state: field textures, streaks. opts: { streaks, axis (-1 or 0..2), plane, box }
   attach(stage, flow, opts = {}) {
@@ -396,7 +398,7 @@ export class Renderer {
     const F = ['heat', 'smoke', 'speed', 'pressure'].indexOf(look.field), L = norm(look.light || [0.45, 1, 0.6]);
     const c = dim.map(v => v / 2), r = Math.hypot(...dim) * 0.62, le = c.map((v, i) => v + L[i] * r * 2), lvp = m4(ortho(2 * r, 2 * r, r * 0.5, r * 3.5), lookAt(le, c, Math.abs(L[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0]));
     const ub = new Float32Array(96); ub.set(cam.vp, 0); ub.set(cam.inv, 16); ub.set(lvp, 32); ub.set([...cam.eye, 1], 48); ub.set([...L, look.sun ?? 1.25], 52); ub.set(look.cut ? [...look.cut.n, look.cut.w] : [0, 0, 0, 0], 56); ub.set([...dim, st.dx], 60); ub.set([F, look.min, look.max, look.slice?.opacity ?? 1], 64); ub.set([look.volume || 0, look.streak || 2, this.frame++, look.cut ? 1 : 0], 68); ub.set([w, h, look.ambient ?? 0.55, a.flow ? 1 : 0], 72);
-    const bg = (look.bg || [16, 19, 27]).map(toLin); ub.set([...bg, 1], 76); ub.set([look.still || 0, 0, 0, 0], 80); ub.set([look.slice?.axis ?? 0, look.slice?.at ?? 0, look.gridStep || 1, look.floor || 0], 84); d.queue.writeBuffer(a.ub, 0, ub);
+    const bg = (look.bg || [16, 19, 27]).map(toLin); ub.set([...bg, 1], 76); ub.set([look.still || 0, look.fade || 0, look.stillOut ?? look.still ?? 0, 0], 80); ub.set([look.slice?.axis ?? 0, look.slice?.at ?? 0, look.gridStep || 1, look.floor || 0], 84); ub.set([...(look.inside?.lo || [0, 0, 0]), 0, ...(look.inside?.hi || dim), 0], 88); d.queue.writeBuffer(a.ub, 0, ub);
     const enc = d.createCommandEncoder();
     if (a.flow) {
       const f = a.flow, g = f.grid, b = new ArrayBuffer(48), u = new Uint32Array(b), v = new Float32Array(b); u[0] = g.nx; u[1] = g.ny; u[2] = g.nz; u[3] = 0; v[4] = f.velScale; v[5] = f.T0; v[6] = 1.2 * f.velScale * f.velScale / 3; v[7] = look.pressureMix ?? 0.15; v[8] = look.uRef || 1; d.queue.writeBuffer(a.pk, 0, b);

@@ -111,19 +111,19 @@ export const IDEAS = [
     title: 'Your truck is 140°F inside', question: 'Which windows cool it fastest?',
     place: { type: 'outdoors', wind: 1.6, air: 35, floor: 'concrete', size: [9.6, 4.2, 5.4] }, things: [{ id: 'truck', what: 'pickup', at: [0, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#b23a32' } }],
     sides: [{ label: 'Driver only' }, { label: 'Both fronts', change: { truck: { opts: { windows: 'front' } } } }, { label: 'Opposite corners', change: { truck: { opts: { windows: 'cross' } } } }, { label: 'All four', change: { truck: { opts: { windows: 'all' } } } }],
-    show: { what: 'heat', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, detail: 'best', note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
+    show: { what: 'heat', look: 'sheet', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, detail: 'best', note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
   { id: 'xmas-fireplace', group: 'Real answers', scene: {
     title: 'Christmas tree by the fireplace?', question: 'How hot does the top of the tree get',
     place: { type: 'room', size: [5.4, 2.7, 4], air: 21, floor: 'wood' },
     things: [{ id: 'fire', what: 'fireplace', at: [1.6, 0.35], opts: { watts: 5000 } }, { id: 'tree', what: 'xmastree', at: [2.95, 0.95] }, { id: 'couch', what: 'couch', at: [2.2, 3.3], turn: 180 }, { id: 'dog', what: 'dog', at: [1.6, 1.7], turn: 60 }],
     sides: [{ label: 'Right beside it' }, { label: 'Across the room', change: { tree: { at: [4.6, 2.2] } } }],
-    show: { what: 'heat', slice: { axis: 'z', at: 0.85 }, camera: { az: 18 } }, measure: { what: 'temp', at: 'tree', say: 'air at the treetop', best: 'none' }, result: 'The air is not the danger. The glow is', time: { run: 90, clip: 12 }, note: 'Air only. Fire safety rule: keep a tree at least 3 ft from any heat source' } },
+    show: { what: 'heat', camera: { az: 18 } }, measure: { what: 'temp', at: 'tree', say: 'air at the treetop', best: 'none' }, result: 'The air is not the danger. The glow is', time: { run: 90, clip: 12 }, note: 'Air only. Fire safety rule: keep a tree at least 3 ft from any heat source' } },
   { id: 'radiator-cover', group: 'Real answers', scene: {
     title: 'Do radiator covers waste heat?', question: 'Same radiator, same cold room',
     place: { type: 'room', size: [4, 2.5, 3.2], air: 14, floor: 'wood' },
     things: [{ id: 'rad', what: 'radiator', at: [2, 0.14], heat: { temp: 65 } }, { id: 'cover', what: 'radcover', at: [2, 0.17], opts: { top: 'solid' } }, { id: 'chair', what: 'chair', at: [3.1, 2], turn: 300 }, seated('chair', [3.1, 2], 300)],
     sides: [{ label: 'No cover', change: { cover: { hide: true } } }, { label: 'Solid top' }, { label: 'Slotted top', change: { cover: { opts: { top: 'holes' } } } }],
-    show: { what: 'heat', slice: { axis: 'x', at: 2 } }, measure: { what: 'roomtemp', say: 'room average', best: 'high' }, time: { run: 240, clip: 13 } } },
+    show: { what: 'heat' }, measure: { what: 'roomtemp', say: 'room average', best: 'high' }, time: { run: 240, clip: 13 } } },
   { id: 'toilet-lid', group: 'Real answers', scene: {
     title: 'Lid up or lid down?', question: 'What one flush puts in the air',
     place: { type: 'room', size: [2, 2.4, 2.4], air: 21, floor: 'tile' },
@@ -135,13 +135,13 @@ export const IDEAS = [
     place: { type: 'room', size: [3.6, 2.5, 3], air: 27, floor: 'tile' },
     things: [{ id: 'fridge', what: 'fridge', at: [0.7, 0.55], turn: 0, opts: { door: 'closed' } }, { id: 'table', what: 'table', at: [2.5, 1.7] }, { id: 'chair', what: 'chair', at: [1.5, 1.9], turn: 90 }],
     sides: [{ label: 'Door closed' }, { label: 'Door open', change: { fridge: { opts: { door: 'open' } } } }],
-    show: { what: 'heat', slice: { axis: 'x', at: 0.75 } }, measure: { what: 'roomtemp', say: 'kitchen average', best: 'low' }, time: { run: 1200, clip: 13 }, detail: 'draft' } },
+    show: { what: 'heat' }, measure: { what: 'roomtemp', say: 'kitchen average', best: 'low' }, time: { run: 1200, clip: 13 }, detail: 'draft' } },
   { id: 'pc-desk', group: 'Real answers', scene: {
     title: 'PC under the desk or on it?', question: '600 watt gaming rig, door shut',
     place: { type: 'room', size: [3.4, 2.4, 3], air: 22, floor: 'carpet' },
     things: [{ id: 'desk', what: 'desk', at: [1.7, 0.5] }, { id: 'mon', what: 'monitor', at: [1.6, 0.35], on: 'desk' }, { id: 'pc', what: 'pctower', at: [2.2, 0.45], turn: 0, opts: { watts: 600 } }, { id: 'chair', what: 'officechair', at: [1.6, 1.25], turn: 180 }, seated('chair', [1.6, 1.25], 180)],
     sides: [{ label: 'Under the desk' }, { label: 'On the desk', change: { pc: { on: 'desk', at: [2.25, 0.5] } } }],
-    show: { what: 'heat', slice: { axis: 'x', at: 2.2 } }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 }, detail: 'draft' } },
+    show: { what: 'heat' }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 }, detail: 'draft' } },
   // ---------------------------------------------------------------- fire, smoke, steam
   { id: 'cake', group: 'Fire and smoke', scene: {
     title: 'Grandma turned 100', question: 'How hot is it a foot above the cake?',

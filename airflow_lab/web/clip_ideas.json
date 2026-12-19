@@ -1713,6 +1713,7 @@
    ],
    "show": {
     "what": "heat",
+    "look": "sheet",
     "range": [
      35,
      60
@@ -1815,10 +1816,6 @@
    ],
    "show": {
     "what": "heat",
-    "slice": {
-     "axis": "z",
-     "at": 0.85
-    },
     "camera": {
      "az": 18
     }
@@ -1923,11 +1920,7 @@
     }
    ],
    "show": {
-    "what": "heat",
-    "slice": {
-     "axis": "x",
-     "at": 2
-    }
+    "what": "heat"
    },
    "measure": {
     "what": "roomtemp",
@@ -2082,11 +2075,7 @@
     }
    ],
    "show": {
-    "what": "heat",
-    "slice": {
-     "axis": "x",
-     "at": 0.75
-    }
+    "what": "heat"
    },
    "measure": {
     "what": "roomtemp",
@@ -2187,11 +2176,7 @@
     }
    ],
    "show": {
-    "what": "heat",
-    "slice": {
-     "axis": "x",
-     "at": 2.2
-    }
+    "what": "heat"
    },
    "measure": {
     "what": "temp",
