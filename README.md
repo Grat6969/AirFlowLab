@@ -56,7 +56,7 @@ Real sizes, real watts, real fan speeds and full 3D air for every clip. The resu
 | Jet of air, 12 widths from its nozzle | 2.5 to 3.7 m/s | 2.4 m/s |
 | Air trading places through an open door, 20°C apart | 0.35 to 0.42 m³/s | 0.41 to 0.46 m³/s |
 | 40 cm pedestal fan on high, 1.2 m away | 2.1 to 3.3 m/s (fan labels) | 2.9 m/s |
-| 12,000 BTU/h window AC, heat taken out of the room | 39.1 kJ | 38.8 kJ |
+| Heat a 12,000 BTU/h window AC takes out of a closed room in 16 s | 39.1 kJ (what was set) | 38.8 kJ |
 
 So trust which side wins and the rough size of the gap. Don't trust the last digit, and don't read car-like drag as the real car's number.
 Heat that radiates from fires and heaters isn't in the air temperature, and water drops, dust and melting aren't simulated.
