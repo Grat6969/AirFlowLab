@@ -121,9 +121,9 @@ export const IDEAS = [
   { id: 'toilet-lid', group: 'Real answers', scene: {
     title: 'Lid up or lid down?', question: 'What one flush puts in the air',
     place: { type: 'room', size: [2, 2.4, 2.4], air: 21, floor: 'tile' },
-    things: [{ id: 'toilet', what: 'toilet', at: [1, 0.45] }, you([1.55, 1.75], { turn: 250 })],
+    things: [{ id: 'toilet', what: 'toilet', at: [1, 0.45] }, you([1.5, 1.5], { turn: 215 })],
     sides: [{ label: 'Lid up' }, { label: 'Lid down', change: { toilet: { opts: { lid: 'down' } } } }],
-    show: { what: 'smoke', range: [0, 0.25], camera: { az: 24 } }, measure: { what: 'smoke', at: [1, 1.2, 0.6], radius: 0.3, say: 'of bowl air, 4 ft up', best: 'low' }, time: { run: 20, clip: 11 } } },
+    show: { what: 'smoke', range: [0, 0.25], camera: { az: -32, el: 20 } }, measure: { what: 'smoke', at: [1, 1.2, 0.6], radius: 0.3, say: 'of bowl air, 4 ft up', best: 'low' }, time: { run: 20, clip: 11 } } },
   { id: 'fridge-open', group: 'Real answers', scene: {
     title: 'Can an open fridge cool the kitchen?', question: 'One door, 20 minutes',
     place: { type: 'room', size: [3.6, 2.5, 3], air: 27, floor: 'tile' },
