@@ -1,6 +1,6 @@
 import { gpu, Flow, KIND, Grid, run, AIR, tunnel } from './rig.mjs';
-// Drag coefficients in a wind tunnel: node v_drag.mjs cube|sphere|plate cellsAcross
-const what=process.argv[2]||'cube', N=+(process.argv[3]||16), D=1, dx=D/N, U=what==='sphere'?1.5:10, uC=U*1.6, dt=0.08*dx/uC; const L=[+(process.env.LX||9),+(process.env.LY||6),+(process.env.LY||6)];
+// Drag coefficients in a wind tunnel: node drag.mjs cube|sphere|plate cellsAcross
+const what=process.argv[2]||'cube', N=+(process.argv[3]||16), D=1, dx=D/N, U=+(process.env.U||(what==='sphere'?1.5:10)), uC=U*1.6, dt=0.08*dx/uC; const L=[+(process.env.LX||9),+(process.env.LY||6),+(process.env.LY||6)];
 const g=tunnel(L,dx,U,dt); const cx=3, cy=L[1]/2, cz=L[2]/2; const T={cube:(x,y,z)=>Math.max(Math.abs(x-cx),Math.abs(y-cy),Math.abs(z-cz))<D/2, sphere:(x,y,z)=>Math.hypot(x-cx,y-cy,z-cz)<D/2, plate:(x,y,z)=>Math.abs(x-cx)<dx*0.99&&Math.max(Math.abs(y-cy),Math.abs(z-cz))<D/2}[what];
 const cnt=g.fill(T,KIND.SOLID,0,1); const fl=new Flow(gpu,g.build(),{uChar:uC,cs:+(process.env.CS||0.16),slip:+(process.env.SLIP??1)});
 let front=0; { const seen=new Set(); g.each((i,j,k,c)=>{ if(g.solidOf[c]) seen.add(j*10000+k); }); front=seen.size*dx*dx; }

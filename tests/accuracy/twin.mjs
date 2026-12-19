@@ -1,4 +1,4 @@
-import { gpu, KIND, Grid, run, AIR, cellWord, MAT } from './rig.mjs'; import { Flow } from './gpu.mjs'; import { CpuFlow } from './cpuflow.mjs';
+import { gpu, KIND, Grid, run, AIR, cellWord, MAT } from './rig.mjs'; import { Flow, CpuFlow } from './gpu.mjs';
 // a messy little room: open door to cold air, heater, warm surface, leafy block, fan, jet vent
 const dx=0.06,uC=3,dt=0.08*dx/uC; const g=new Grid([2.4,1.8,1.8],dx,20); const {nx,ny,nz}=g; const gl=9.81*dt*dt/dx,b=gl*(5-20)/(278.15);
 const door=g.mat({0:-1,3:1,4:5,6:3*b,7:10}), hot=g.mat({0:1,1:70}), leaf=g.mat({5:0.3}), fan=g.mat({0:0,1:0,2:1,3:2.5*dt/dx,4:0.1,7:1e-3}), src=g.mat({6:800/40*dt/(AIR.rho*AIR.cp*dx**3)}), vent=g.mat({0:-1.5*dt/dx,3:-1,4:15,5:0.5,7:0.2});

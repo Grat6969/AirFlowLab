@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Runs Clip Studio's solver without a browser, to compare it with lab measurements",
+  "dependencies": { "@napi-rs/canvas": "*", "koffi": "*", "sharp": "*", "webgpu": "*" }
+}

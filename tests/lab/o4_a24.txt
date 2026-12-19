@@ -1,1 +1,0 @@
-ahmed 25 N=24 cells 4.99M front 0.1135 (true .1120) Cd=0.573 corrected 0.539 [front 0.348 middle 0.009 rear 0.216; measured .02 .05 .23] Cl=0.138  measured Cd: 0deg .250, 12.5deg .230, 25deg .285, 30deg .378, 35deg .260  451s

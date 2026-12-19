@@ -1,7 +1,7 @@
 // Render a clip here: node clip.mjs scene.json out [frames=all|0,90,180] [cells] [format] [scale]
-import { gpu } from './gpu.mjs'; import { CpuFlow } from './cpuflow.mjs'; import { Flow } from './gpu.mjs'; import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
-const req=createRequire('/home/claude/work/package.json'); const { createCanvas, GlobalFonts } = req('@napi-rs/canvas'); for(const w of [500,700,800]) GlobalFonts.registerFromPath(`/home/claude/work/lab/fonts/rubik-latin-${w}-normal.woff2`,'Rubik');
-const S='/home/claude/repo/a/airflow_lab/web/js/studio/'; const { Renderer } = await import(S+'render.js'); const { Director } = await import(S+'director.js'); const { checkScene } = await import(S+'scene.js');
+import { gpu, CpuFlow, Flow } from './gpu.mjs'; import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const req=createRequire(import.meta.url); const { createCanvas, GlobalFonts } = req('@napi-rs/canvas'); for(const w of [500,700,800]) GlobalFonts.registerFromPath(new URL(`../../airflow_lab/web/fonts/rubik-latin-${w}-normal.woff2`,import.meta.url).pathname,'Rubik');
+const S='../../airflow_lab/web/js/studio/'; const { Renderer } = await import(S+'render.js'); const { Director } = await import(S+'director.js'); const { checkScene } = await import(S+'scene.js');
 export const env={ makeCanvas:(w,h)=>createCanvas(w,h), toDrawable:(px,w,h)=>{ const c=createCanvas(w,h), x=c.getContext('2d'), im=x.createImageData(w,h); im.data.set(px); x.putImageData(im,0,0); return c; } };
 export { Renderer, Director, checkScene, createCanvas, gpu, CpuFlow, Flow };
 export async function render(raw,out,{frames='all',cells=null,format='vertical',scale=1,fps=30,handle='',models={},flow=CpuFlow}={}){

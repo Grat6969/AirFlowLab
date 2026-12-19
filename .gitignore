@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 dist/
 node_modules/
+package-lock.json
+*.so
+*.o

@@ -1,5 +1,0 @@
-x=8D  U 4.90 m/s  law 3.81 (x0=0) to 7.31 (x0=4D)
-x=10D  U 4.61 m/s  law 3.05 (x0=0) to 4.88 (x0=4D)
-x=12D  U 4.29 m/s  law 2.54 (x0=0) to 3.66 (x0=4D)
-x=15D  U 3.77 m/s  law 2.03 (x0=0) to 2.66 (x0=4D)
-x=18D  U 3.22 m/s  law 1.69 (x0=0) to 2.09 (x0=4D)

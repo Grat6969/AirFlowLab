@@ -1,1 +1,0 @@
-cd /home/claude/repo/a/tests/accuracy && rm -f /tmp/flow_ispc.o && (ispc flow_cpu.ispc -o /tmp/flow_ispc.o --target=avx512skx-x16 --pic -O3 --opt=fast-math 2>&1 | grep -E "Error" ) ; [ -f /tmp/flow_ispc.o ] && gcc -O3 -march=native -ffast-math -fopenmp -fPIC -shared flow_cpu.c /tmp/flow_ispc.o -o /home/claude/work/lab/flow_cpu.so -lm && echo built

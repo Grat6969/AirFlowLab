@@ -1,4 +1,0 @@
-z=1 m  w 0.87 (measured law 0.97)  dT 18.7 (law 18.3)
-z=1.5 m  w 0.73 (measured law 0.86)  dT 10.3 (law 10.3)
-z=2 m  w 0.69 (measured law 0.79)  dT 6.5 (law 6.7)
-z=2.5 m  w 0.63 (measured law 0.74)  dT 4.4 (law 4.8)

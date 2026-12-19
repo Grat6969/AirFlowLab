@@ -1,6 +1,0 @@
-import { gpu, Flow, KIND, MAT, cellWord } from './gpu.mjs';
-const d=gpu.device; const orig=d.createShaderModule.bind(d); const names=['FLUID','SCALAR','PREP','INIT','TOTAL','PROBE','FORCE']; let k=0;
-d.createShaderModule=(o)=>{ const m=orig(o), nm=names[k++]||k; m.getCompilationInfo().then(i=>{ for(const e of i.messages) console.log(nm, e.type, e.lineNum+':'+e.linePos, e.message, '\n   ', o.code.split('\n')[e.lineNum-1]?.slice(0,300)); }); return m; };
-const n=12, cells=new Uint32Array(n**3); for(let z=0,c=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++,c++) if(!x||!y||!z||x===n-1||y===n-1||z===n-1) cells[c]=cellWord(KIND.SOLID,0);
-d.pushErrorScope('validation'); const f=new Flow(gpu,{nx:n,ny:n,nz:n,dx:.1,cells,mats:new Float32Array(MAT),T0:20},{uChar:1}); const e=await d.popErrorScope(); if(e) console.log('ERR',e.message.slice(0,1500));
-f.makeProbe([100]); f.grid.forceList=new Uint32Array(128); f.grid.bodies=[{start:0,end:64}]; d.pushErrorScope('validation'); await f.forcesNow().catch(x=>console.log(String(x))); const e2=await d.popErrorScope(); if(e2) console.log('ERR2',e2.message.slice(0,800)); f.step(4); await f.done(); console.log('ok', await f.totals()); await new Promise(r=>setTimeout(r,300)); process.exit(0);

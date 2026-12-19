@@ -1,5 +1,5 @@
-// Small helpers to build test domains by hand.
-import { gpu, Flow as GpuFlow, KIND, MAT, cellWord, buildForceList, AIR } from './gpu.mjs'; import { CpuFlow } from './cpuflow.mjs'; import { markSmooth } from '/home/claude/repo/a/airflow_lab/web/js/studio/flow.js';
+// Small helpers to build test boxes by hand.
+import { gpu, Flow as GpuFlow, CpuFlow, KIND, MAT, cellWord, buildForceList, markSmooth, AIR } from './gpu.mjs';
 export const Flow = process.env.GPU ? GpuFlow : CpuFlow;
 export { gpu, KIND, MAT, cellWord, AIR };
 export class Grid {
@@ -10,12 +10,12 @@ export class Grid {
   pos(i,j,k){ const d=this.dx; return [(i-.5)*d,(j-.5)*d,(k-.5)*d]; }
   mat(v){ const a=new Float32Array(MAT); for(const [k,x] of Object.entries(v)) a[k]=x; this.m.push(a); return this.m.length-1; }
   fill(test, kind, mat=0, body=0){ let cnt=0; this.each((i,j,k,c)=>{ if(test(...this.pos(i,j,k),i,j,k)){ this.cells[c]=cellWord(kind,mat); this.solidOf[c]=kind===KIND.SOLID?body:0; cnt++; } }); if(body>this.nBodies) this.nBodies=body; return cnt; }
-  build(){ let nrm=null; if(!process.env.ROUGH) nrm=markSmooth(this.nx,this.ny,this.nz,this.cells,{limit:+(process.env.LIMIT||0.72),body:process.env.CURVED&&this.nBodies?(c)=>this.solidOf[c]>0:null}).nrm; const mats=new Float32Array(MAT*this.m.length); this.m.forEach((a,k)=>mats.set(a,k*MAT)); const g={nx:this.nx,ny:this.ny,nz:this.nz,dx:this.dx,cells:this.cells,mats,T0:this.T0,u0:this.u0,nrm};
+  build(){ const nrm=markSmooth(this.nx,this.ny,this.nz,this.cells,{limit:0.72,body:this.nBodies?(c)=>this.solidOf[c]>0:null}).nrm; const mats=new Float32Array(MAT*this.m.length); this.m.forEach((a,k)=>mats.set(a,k*MAT)); const g={nx:this.nx,ny:this.ny,nz:this.nz,dx:this.dx,cells:this.cells,mats,T0:this.T0,u0:this.u0,nrm};
     if(this.nBodies){ const r=buildForceList(this.nx,this.ny,this.nz,this.cells,this.solidOf,this.nBodies); g.forceList=r.list; g.bodies=r.bodies; } return g; }
 }
 export async function run(fl, seconds, each, every=0.5){ // steps in gentle batches
   const t1=fl.time+seconds; let next=fl.time+every; const batch=Math.max(1,Math.round(1.5e7/fl.n));
-  while(fl.time<t1-1e-9){ const left=Math.ceil((Math.min(t1,next)-fl.time)/fl.dt-1e-6); fl.step(Math.min(batch,Math.max(left,1))); await fl.done(); if(!process.env.NOFIX && (fl.lastBal=(fl.lastBal||0)+1)%Math.max(1,Math.round(60/batch))===0) await fl.balance(); if(fl.time>=next-fl.dt*0.5){ next+=every; if(each) await each(fl); } }
+  while(fl.time<t1-1e-9){ const left=Math.ceil((Math.min(t1,next)-fl.time)/fl.dt-1e-6); fl.step(Math.min(batch,Math.max(left,1))); await fl.done(); if((fl.lastBal=(fl.lastBal||0)+1)%Math.max(1,Math.round(60/batch))===0) await fl.balance(); if(fl.time>=next-fl.dt*0.5){ next+=every; if(each) await each(fl); } }
 }
 // wind tunnel along +x: inlet, outlet with sponge, slip side walls (they move with the wind)
 export function tunnel(L, dx, U, dt){ const g=new Grid(L,dx); g.u0=[U,0,0]; const u=U*dt/dx; const {nx,ny,nz}=g;
