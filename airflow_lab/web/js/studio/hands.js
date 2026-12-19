@@ -32,13 +32,13 @@ export function onWall(o, wall, p, size, snap) {
 }
 
 export class Hands {
-  // on: { select(sel, side), change(sel, patch, side, done), cancel(sel), orbit(dx, dy, done), zoom(f), hint(text) }
+  // on: { select(sel, side), change(sel, patch, side, done), cancel(sel), orbit(dx, dy, done), zoom(f) }
   constructor(view, over, on) {
     this.view = view; this.over = over; this.on = on; this.D = null; this.sel = null; this.side = 0; this.hot = null; this.drag = null; this.off = false;
     let next = null; const later = (e) => { const first = !next; next = e; if (first) requestAnimationFrame(() => { const q = next; next = null; if (q && this.D) this.moved(q); }); };
-    view.addEventListener('pointerdown', (e) => { if (this.off || !this.D || e.button > 2) return; if (this.drag?.sticky) { next = null; this.moved(e); this.finish(e); e.preventDefault(); return; } view.setPointerCapture(e.pointerId); this.down(e); });
+    view.addEventListener('pointerdown', (e) => { if (this.off || !this.D || e.button > 2) return; if (this.drag?.sticky) { next = null; this.moved(e); this.finish(); e.preventDefault(); return; } view.setPointerCapture(e.pointerId); this.down(e); });
     view.addEventListener('pointermove', (e) => { if (!this.off && this.D) later(e); });
-    view.addEventListener('pointerup', (e) => { if (this.drag && !this.drag.sticky) { next = null; this.moved(e); this.finish(e); } });
+    view.addEventListener('pointerup', (e) => { if (this.drag && !this.drag.sticky) { next = null; this.moved(e); this.finish(); } });
     view.addEventListener('pointercancel', () => { if (this.drag && !this.drag.sticky) { const d = this.drag; this.drag = null; if (d.sel) this.on.cancel(d.sel); } });
     view.addEventListener('pointerleave', () => { if (!this.drag && this.hot) { this.hot = null; this.draw(); } });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -88,10 +88,10 @@ export class Hands {
     if (q) Object.assign(this.drag, { at0: [...q.t.at], y0: q.m[7] - b.off[1], base: [q.m[3], q.m[7], q.m[11]], turn0: q.t.turn }); else if (o) Object.assign(this.drag, { o: { ...o }, mid: mid(b.holes[openingOf(sel)].box) }); else if (sel === '@point') this.drag.at0 = b.mark.map((v, a) => v - b.off[a]);
     if (kind === 'lift') this.drag.s0 = onLine(r, p, [0, 1, 0]); if (kind === 'sheet') { const ax = this.D.sides[i].axis, n = [0, 0, 0]; n[ax] = 1; this.drag.n = n; this.drag.ax = ax; this.drag.s0 = onLine(r, p, n); }
   }
-  // Something new hangs on the mouse until the next click. Esc lets go of it again.
+  // Something hangs on the mouse until the next click.
   carry(sel) { this.drag = { kind: openingOf(sel) >= 0 ? 'open' : sel === '@point' ? 'point' : 'move', sel, sticky: true, fresh: true }; this.sel = sel; this.view.style.cursor = 'crosshair'; }
-  letGo() { const d = this.drag; if (!d) return false; this.drag = null; this.view.style.cursor = ''; if (d.sel) this.on.cancel(d.sel, d.sticky); this.draw(); return true; }
-  finish() { const d = this.drag; this.drag = null; this.view.style.cursor = ''; if (d.kind === 'orbit') this.on.orbit(0, 0, true); else if (d.patch) this.on.change(d.sel, d.patch, d.i, true); else if (d.sticky) this.on.change(d.sel, {}, 0, true); this.draw(); }
+  letGo() { this.drag = null; this.view.style.cursor = ''; }
+  finish() { const d = this.drag; this.letGo(); if (d.kind === 'orbit') this.on.orbit(0, 0, true); else if (d.patch) this.on.change(d.sel, d.patch, d.i, true); else if (d.sticky) this.on.change(d.sel, {}, 0, true); this.draw(); }
   moved(e) {
     const [X, Y, k] = this.at(e); this.scale = k; const d = this.drag; if (!d) { this.hover(X, Y, k); return; } if (d.kind === 'orbit') { this.on.orbit(e.clientX - d.x, e.clientY - d.y, false); return; }
     let i = d.i; if (d.sticky) { i = this.sideAt(X, Y); if (i < 0) return; if (d.i !== i || d.fresh) { const b = this.D.sides[i].b; if (d.kind === 'move' ? !this.thing(i, d.sel) : d.kind === 'open' ? !b.holes[openingOf(d.sel)] : !b.mark) return; this.start(d.kind, d.sel, i, this.ray(i, X, Y), null); Object.assign(this.drag, { sticky: true }); } }

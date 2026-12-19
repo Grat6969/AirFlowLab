@@ -17,12 +17,12 @@ function picture(t, models) {
 }
 
 export class Plan {
-  // on: { select(sel), change(sel, patch, done), cancel(sel, fresh) }, the same names for things as in hands.js
+  // on: { select(sel), change(sel, patch, done), cancel(sel) }, the same names for things as in hands.js
   constructor(canvas, on) {
     this.cv = canvas; this.on = on; this.drag = null; this.sel = null; const P = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left), (e.clientY - r.top)]; };
     let next = null; const later = (e) => { const first = !next; next = e; if (first) requestAnimationFrame(() => { const q = next; next = null; if (q && this.drag) this.act(P(q), q.altKey, false); }); };
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.scene || !this.k) return; const p = P(e); if (this.drag?.sticky) { next = null; this.act(p, e.altKey, true); this.drag = null; canvas.style.cursor = ''; return; } canvas.setPointerCapture(e.pointerId); const u = this.under(p); if (u?.kind === 'turn' || u?.kind === 'slice') { this.drag = u; return; }
+      if (!this.scene || !this.k) return; const p = P(e); if (this.drag?.sticky) { next = null; this.act(p, e.altKey, true); this.letGo(); return; } canvas.setPointerCapture(e.pointerId); const u = this.under(p); if (u?.kind === 'turn' || u?.kind === 'slice') { this.drag = u; return; }
       if (u) { const w = this.world(p); this.drag = { ...u, moved: false, from: p, dx: u.at[0] - w[0], dz: u.at[1] - w[1] }; } this.on.select(u?.sel || null);
     });
     canvas.addEventListener('pointermove', (e) => { const d = this.drag; if (d) { if (d.from && !d.moved && Math.hypot(P(e)[0] - d.from[0], P(e)[1] - d.from[1]) < 3) return; d.moved = true; later(e); return; } const u = this.scene && this.k ? this.under(P(e)) : null; canvas.style.cursor = !u ? 'default' : u.kind === 'turn' ? 'grab' : u.kind === 'slice' ? (this.sliceLine.axis === 'z' ? 'ns-resize' : 'ew-resize') : 'move'; });
@@ -31,7 +31,7 @@ export class Plan {
   }
   // something new hangs on the mouse until the next click
   carry(sel) { const j = openingOf(sel); this.drag = { kind: sel === '@point' ? 'point' : j >= 0 ? 'open' : 'move', sel, sticky: true, dx: 0, dz: 0 }; this.cv.style.cursor = 'crosshair'; }
-  letGo() { const d = this.drag; this.drag = null; this.cv.style.cursor = ''; return !!d; }
+  letGo() { this.drag = null; this.cv.style.cursor = ''; }
   // what the mouse is over: the turning dot, the point, a thing, an opening or the sheet's line
   under(p) {
     const h = this.handle; if (h && Math.hypot(p[0] - h[0], p[1] - h[1]) < 13) return { kind: 'turn', sel: this.sel }; const m = this.loose && this.point; if (m) { const q = this.px([m[0], m[2]]); if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 11) return { kind: 'point', sel: '@point', at: [m[0], m[2]] }; }
