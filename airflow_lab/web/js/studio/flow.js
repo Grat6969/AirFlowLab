@@ -357,24 +357,36 @@ export function buildForceList(nx, ny, nz, cells, solidOf, nBodies) {
 }
 
 // Which wall cells sit on a smooth stretch of surface (bit 31), and for bodies in the wind the
-// direction and distance of their true surface, worked out from how much of the space around the
-// cell is solid. Edges and corners see much less solid than a flat wall does and stay no-slip.
+// direction and distance of their true surface, worked out from how the solid cells around each
+// one are spread. Where the direction turns sharply within a couple of cells there is an edge:
+// those cells stay no-slip, so the air lets go there as it does in life.
+const BALL = (() => { const R = 2.5, o = []; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let c = -3; c <= 3; c++) { const r = Math.hypot(a, b, c); if (r > 0 && r < R + 0.5) o.push([a, b, c, Math.min(1, R + 0.5 - r)]); } return o; })(); // soft rim: steadier answers from few cells
+const HOW_SOLID = (() => { // weight of a flat wall at distance d, averaged over the ways it can lie across the grid
+  const K = 96, out = new Float64Array(K + 1), dirs = [[1, 0, 0], [1, 1, 0], [1, 1, 1], [2, 1, 0], [2, 1, 1], [3, 1, 2], [3, 2, 1], [5, 1, 1], [4, 3, 1]].map(d => { const l = Math.hypot(...d); return d.map(v => v / l); });
+  for (let k = 0; k <= K; k++) for (const u of dirs) for (const b of BALL) out[k] += b[3] * Math.max(0, Math.min(1, b[0] * u[0] + b[1] * u[1] + b[2] * u[2] - 3 * k / K + 0.5)) / dirs.length; return out;
+})();
+function wallDistance(s) { const K = HOW_SOLID.length - 1; let k = 0; while (k < K - 1 && HOW_SOLID[k + 1] > s) k++; return (k + Math.max(0, Math.min(1, (HOW_SOLID[k] - s) / Math.max(HOW_SOLID[k] - HOW_SOLID[k + 1], 1e-9)))) / K * 3; }
+
 export function markSmooth(nx, ny, nz, cells, { limit = 0.72, body = null } = {}) {
-  const sy = nx, sz = nx * ny, n = sz * nz, R = 2.5, ball = []; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (let c = -3; c <= 3; c++) { const r = Math.hypot(a, b, c); if (r > 0 && r <= R + 0.5) ball.push([a, b, c, Math.min(1, R + 0.5 - r)]); } // soft rim: a smoother answer from few cells
-  // what a flat wall at distance d looks like through that ball, for turning "how solid" into a distance
-  const K = 64, flat = new Float64Array(K + 1), lean = new Float64Array(K + 1); let all = 0; for (const b of ball) all += b[3];
-  const dirs = [[1, 0, 0], [1, 1, 0], [1, 1, 1], [2, 1, 0], [2, 1, 1], [3, 1, 2], [3, 2, 1], [1, 0.3, 0.1]].map(d => { const l = Math.hypot(...d); return d.map(v => v / l); });
-  for (let k = 0; k <= K; k++) { const d = k / K * 3; for (const u of dirs) { let s = 0, m = 0; for (const b of ball) { const h = b[0] * u[0] + b[1] * u[1] + b[2] * u[2] - d, w = b[3] * Math.max(0, Math.min(1, h + 0.5)); s += w; m += w * (b[0] * u[0] + b[1] * u[1] + b[2] * u[2]); } flat[k] += s / dirs.length; lean[k] += m / dirs.length; } }
-  const F0 = flat[Math.round(0.5 / 3 * K)], solid = new Uint8Array(n); for (let c = 0; c < n; c++) solid[c] = ((cells[c] >>> 18) & 3) === KIND.SOLID ? 1 : 0;
-  const off = ball.map(b => b[0] + sy * b[1] + sz * b[2]), link = QS.map(q => C[q][0] + sy * C[q][1] + sz * C[q][2]), nrm = body ? new Uint32Array(n) : null; let wall = 0, curved = 0;
-  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1, c = 1 + sy * y + sz * z; x < nx - 1; x++, c++) {
-    if ((cells[c] >>> 18) & 3) continue; let t = false; for (let k = 0; k < 18; k++) if (solid[c - link[k]]) { t = true; break; } if (!t) continue; wall++;
-    let s = 0, mx = 0, my = 0, mz = 0, own = body !== null; const safe = x > 3 && y > 3 && z > 3 && x < nx - 4 && y < ny - 4 && z < nz - 4;
-    for (let k = 0; k < ball.length; k++) { const b = ball[k]; let i = c + off[k]; if (!safe) { const X = x + b[0], Y = y + b[1], Z = z + b[2]; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz) i = Math.max(0, Math.min(nx - 1, X)) + sy * Math.max(0, Math.min(ny - 1, Y)) + sz * Math.max(0, Math.min(nz - 1, Z)); } if (!solid[i]) continue; s += b[3]; mx += b[3] * b[0]; my += b[3] * b[1]; mz += b[3] * b[2]; if (own && !body(i)) own = false; }
-    if (s < limit * F0) continue; cells[c] = (cells[c] | 0x80000000) >>> 0; if (!own) continue;
-    const l = Math.hypot(mx, my, mz); if (l < 0.35 * lean[Math.round(0.5 / 3 * K)]) continue; // inside corners and gaps: no single direction
-    let k = 0; while (k < K && flat[k + 1] > s) k++; const f = k < K ? (flat[k] - s) / Math.max(flat[k] - flat[k + 1], 1e-9) : 0, d = Math.max(0.02, Math.min(1.98, (k + Math.max(0, Math.min(1, f))) / K * 3));
-    const q = [-mx / l, -my / l, -mz / l].map(v => Math.round(v * 127) & 255); nrm[c] = (q[0] | (q[1] << 8) | (q[2] << 16) | (Math.max(1, Math.min(255, Math.round(d * 128))) << 24)) >>> 0; curved++;
+  const sy = nx, sz = nx * ny, n = sz * nz, solid = new Uint8Array(n); for (let c = 0; c < n; c++) solid[c] = ((cells[c] >>> 18) & 3) === KIND.SOLID ? 1 : 0;
+  const link = QS.map(q => C[q][0] + sy * C[q][1] + sz * C[q][2]), id = new Int32Array(n), W = []; // wall cells: index
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1, c = 1 + sy * y + sz * z; x < nx - 1; x++, c++) { if ((cells[c] >>> 18) & 3) continue; for (let k = 0; k < 18; k++) if (solid[c - link[k]]) { W.push(c); id[c] = W.length; break; } }
+  const m = W.length, N = new Float32Array(3 * m), S = new Float32Array(m), own = new Uint8Array(m), clamp = (v, h) => (v < 0 ? 0 : v > h ? h : v);
+  for (let w = 0; w < m; w++) {
+    const c = W[w], x = c % nx, y = Math.floor(c / nx) % ny, z = Math.floor(c / sz), safe = x > 2 && y > 2 && z > 2 && x < nx - 3 && y < ny - 3 && z < nz - 3; let s = 0, a = 0, b = 0, d = 0, mine = body !== null;
+    for (const o of BALL) { const i = safe ? c + o[0] + sy * o[1] + sz * o[2] : clamp(x + o[0], nx - 1) + sy * clamp(y + o[1], ny - 1) + sz * clamp(z + o[2], nz - 1); if (!solid[i]) continue; s += o[3]; a -= o[3] * o[0]; b -= o[3] * o[1]; d -= o[3] * o[2]; if (mine && !body(i)) mine = false; }
+    const l = Math.hypot(a, b, d) || 1; N[3 * w] = a / l; N[3 * w + 1] = b / l; N[3 * w + 2] = d / l; S[w] = l < 0.25 * s ? -1 : s; own[w] = mine ? 1 : 0; // -1: squeezed between surfaces, no one direction
   }
-  return { nrm, wall, curved };
+  const near = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) if ((a || b || c) && a * a + b * b + c * c <= 5) near.push([a, b, c]);
+  const nrm = body ? new Uint32Array(n) : null; let curved = 0, smooth = 0;
+  for (let w = 0; w < m; w++) {
+    if (S[w] < 0) continue; const c = W[w], x = c % nx, y = Math.floor(c / nx) % ny, z = Math.floor(c / sz), a = N[3 * w], b = N[3 * w + 1], d = N[3 * w + 2]; let low = 1, bend = 0, bw = 0;
+    for (const o of near) { const X = x + o[0], Y = y + o[1], Z = z + o[2]; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz) continue; const v = id[X + sy * Y + sz * Z] - 1; if (v < 0 || S[v] < 0) continue; const dn = N[3 * v] * a + N[3 * v + 1] * b + N[3 * v + 2] * d; if (dn < low) low = dn; const h = o[0] * a + o[1] * b + o[2] * d, t = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - h * h; if (t > 0.5 && Math.abs(h) < 1.2) { bend += (N[3 * v] - a) * (o[0] - h * a) + (N[3 * v + 1] - b) * (o[1] - h * b) + (N[3 * v + 2] - d) * (o[2] - h * d); bw += t; } }
+    if (low < limit) continue; smooth++; cells[c] = (cells[c] | 0x80000000) >>> 0; if (!own[w]) continue;
+    const turn = bw > 0 ? Math.max(-0.3, Math.min(0.3, bend / bw)) : 0, top = Math.max(Math.abs(a), Math.abs(b), Math.abs(d)); if (top > 0.9995 && Math.abs(turn) < 0.004) continue; // flat and square to the grid: the plain wall is already exact
+    const dist = Math.max(0.03, Math.min(1.95, wallDistance(S[w]) - BEND * turn)), q = [a, b, d].map(v => Math.round(v * 127) & 255);
+    nrm[c] = (q[0] | (q[1] << 8) | (q[2] << 16) | (Math.max(1, Math.min(255, Math.round(dist * 128))) << 24)) >>> 0; curved++;
+  }
+  return { nrm, wall: m, smooth, curved };
 }
+const BEND = 1.6; // a bulging surface fills less of the ball than a flat one at the same distance
