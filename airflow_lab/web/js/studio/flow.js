@@ -323,7 +323,7 @@ export class Flow {
   // -> async () => eight numbers per cell: air x, y, z (m/s), squeeze, temperature (C), smoke, turbulence, 0
   makeProbe(list) {
     const L = list instanceof Uint32Array ? list : Uint32Array.from(list), P = this.cR ||= this.pipe(PROBE(this.g)), lb = this.mk(L.byteLength), o = this.mk(L.length * 32); this.device.queue.writeBuffer(lb, 0, L);
-    const lbind = { buffer: lb, offset: 0, size: L.byteLength }, bg = [0, 1].map(s => this.device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [this.pb, this.vel, this.prs, this.s[s], null, o].map((b, k) => ({ binding: k, resource: k === 4 ? lbind : { buffer: b } })) })), key = 'probe' + this.pools.size, gr = this.grp(L.length);
+    const lbind = { buffer: lb, offset: 0, size: L.byteLength }, bg = [0, 1].map(s => this.device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [this.pb, this.vel, this.prs, this.s[s], null, o].map((b, k) => ({ binding: k, resource: k === 4 ? lbind : { buffer: b } })) })), key = 'probe' + L.length, gr = this.grp(L.length);
     return () => this.fetch(key, P, bg[this.sa], gr, o, L.length * 32);
   }
   async totals() {
