@@ -292,15 +292,16 @@ export function frameCamera(box, w, h, { az = 0, el = 15, lens = 'normal', zoom 
   return { vp, inv: invert(vp), eye, dir: d, raw, project: (p) => { const q = [0, 1, 2, 3].map(i => vp[i] * p[0] + vp[4 + i] * p[1] + vp[8 + i] * p[2] + vp[12 + i]); return [(q[0] / q[3] * 0.5 + 0.5) * w, (0.5 - q[1] / q[3] * 0.5) * h, q[2] / q[3]]; } };
 }
 
+const UNSEEN = new Set(['zone', 'ghost', 'crack']);
 // Geometry of one side, ready to draw. surfaces: list of { mesh, kind: 'thing'|'floor'|'wall', out: [x, y, z] (which way a wall faces out) }
 export class Stage {
   constructor(gpu, surfaces, dims, dx) {
     const d = this.device = gpu.device; this.dims = dims; this.dx = dx; this.ranges = [];
-    let nv = 0, ni = 0; for (const s of surfaces) { nv += s.mesh.pos.length / 3; for (const p of s.mesh.parts) if (p.role !== 'zone') ni += p.count; }
+    let nv = 0, ni = 0; for (const s of surfaces) { nv += s.mesh.pos.length / 3; for (const p of s.mesh.parts) if (!UNSEEN.has(p.role)) ni += p.count; }
     const vb = new ArrayBuffer(Math.max(1, nv) * 28), f = new Float32Array(vb), u = new Uint8Array(vb), ib = new Uint32Array(Math.max(3, ni)); let v0 = 0, i0 = 0;
     for (const s of surfaces) {
       const m = s.mesh, n = m.pos.length / 3; for (let v = 0; v < n; v++) { const o = (v0 + v) * 7; for (let c = 0; c < 3; c++) { f[o + c] = m.pos[3 * v + c]; f[o + 3 + c] = m.nrm[3 * v + c]; } for (let c = 0; c < 4; c++) u[4 * (o + 6) + c] = m.col[4 * v + c]; }
-      const solid = [], glass = []; for (const p of m.parts) { if (p.role === 'zone') continue; for (let t = p.start; t < p.start + p.count; t += 3) ((m.col[4 * m.idx[t] + 3] & 7) === 1 ? glass : solid).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
+      const solid = [], glass = []; for (const p of m.parts) { if (UNSEEN.has(p.role)) continue; for (let t = p.start; t < p.start + p.count; t += 3) ((m.col[4 * m.idx[t] + 3] & 7) === 1 ? glass : solid).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
       for (const [list, g] of [[solid, false], [glass, true]]) { if (!list.length) continue; for (let t = 0; t < list.length; t++) ib[i0 + t] = v0 + list[t]; this.ranges.push({ start: i0, count: list.length, glass: g, kind: s.kind, out: s.out || null }); i0 += list.length; }
       v0 += n;
     }

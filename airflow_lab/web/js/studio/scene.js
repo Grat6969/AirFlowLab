@@ -124,7 +124,7 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
   let fxN = 0; const thick = new Map();
   for (const q of placed) {
     const solid = (c) => { if ((word[c] & 3) === KIND.FLUID) { word[c] = KIND.SOLID; solidOf[c] = q.i; } else if (word[c] === KIND.SOLID && solidOf[c]) solidOf[c] = q.i; };
-    for (const r of q.mesh.parts) { if (r.role === 'solid') { if (r.messy) fillSolid(q.mesh, r.start, r.count, g, solid); else { fillInside(q.mesh, r.start, r.count, g, solid); if (r.thin < 1.6 * dx) fillSheet(q.mesh, r.start, r.count, g, solid); } } else if (r.role === 'shell') fillSheet(q.mesh, r.start, r.count, g, solid); }
+    for (const r of q.mesh.parts) { if (r.role === 'solid' || r.role === 'ghost') { if (r.messy) fillSolid(q.mesh, r.start, r.count, g, solid); else { fillInside(q.mesh, r.start, r.count, g, solid); if (r.thin < 1.6 * dx) fillSheet(q.mesh, r.start, r.count, g, solid); } } else if (r.role === 'shell') fillSheet(q.mesh, r.start, r.count, g, solid); }
   }
   // the casing cells right behind (blowing) or in front of (drawing) a grille's zone
   const grille = (q, e, z) => {
@@ -135,6 +135,7 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
     const s3 = q.t.size, zones = new Map();
     for (const r of q.mesh.parts) {
       if (r.role === 'porous') { const thinSheet = r.thin < 1.6 * dx, e = { id: ++fxN, porous: thinSheet ? r.k : r.k * dx / s3 }, seen = new Set(); const put = (c) => { if (word[c] === KIND.FLUID && !seen.has(c)) { seen.add(c); fx[c] = withFx(fx[c], e); } }; if (thinSheet) fillSheet(q.mesh, r.start, r.count, g, put); else fillInside(q.mesh, r.start, r.count, g, put); }
+      else if (r.role === 'crack') { const seen = new Set(), put = (c) => { if (word[c] === KIND.FLUID) seen.add(c); }; fillInside(q.mesh, r.start, r.count, g, put); if (!seen.size) fillSheet(q.mesh, r.start, r.count, g, put); const rows = new Set([...seen].map(c => Math.floor(c / nx) % ny)).size, e = { id: ++fxN, porous: 1.5 * (rows * dx / (r.k * s3)) ** 2 / Math.max(1, Math.round(0.08 * s3 / dx)) }; for (const c of seen) fx[c] = withFx(fx[c], e); }
       else if (r.role === 'zone') { let z = zones.get(r.zone); if (!z) zones.set(r.zone, z = new Set()); const put = (c) => { if (word[c] === KIND.FLUID) z.add(c); }; fillInside(q.mesh, r.start, r.count, g, put); if (!z.size) { fillSheet(q.mesh, r.start, r.count, g, put); } if (!z.size) { const b = bounds({ ...q.mesh, parts: [{ ...r, role: 'solid' }] }, []), c = b.lo.map((v, a) => Math.floor((v + b.hi[a]) / 2 / dx) + 1); put(c[0] + sy * c[1] + sz * c[2]); } }
     }
     q.zones = zones;
@@ -143,12 +144,20 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
   }
   // Casings with a grille that blows and one that draws in: the same air leaves as enters,
   // warmed or cooled on the way. Speed is set so the jet carries its real momentum even
-  // when the opening comes out a little too big or small in cells.
+  // when the opening comes out a little too big or small in cells. An opening only two or
+  // three cells high still loses push right at the grille, so the jet is measured a hand's
+  // width out (plane) and helped along until it carries what the real one does (aim).
   const vents = []; for (const q of placed) {
     const o = q.vents.out, r = q.vents.in; if (!o) continue; if (!r) { warnings.push(`${q.t.label || q.T.label}: its intake is blocked or too small for this detail setting, so it isn't running.`); continue; }
-    const A = o.e.area * q.t.size ** 2, face = o.cells.length * dx * dx * o.w, v = Math.min(o.e.speed * Math.sqrt(A / face), 0.2 * vs), flow = v * face, dT = o.e.watts ? o.e.watts / (AIR.rho * AIR.cp * flow) : 0, vin = flow / (r.cells.length * dx * dx);
-    const put = (g, u) => { const m = addMat({ 3: g.s * st[g.a], 4: T0, 7: 0.1 }); for (const c of g.cells) { word[c] = KIND.INLET; solidOf[c] = 0; ringMat[c] = m; } return { m, u: u.map(x => x / vs) }; }; const into = [0, 0, 0]; into[r.a] = -r.s;
-    vents.push({ id: q.t.id, out: put(o, o.d.map(x => x * v)), in: put(r, into.map(x => x * vin)), dT, flow, speed: v, probe: Uint32Array.from(r.cells.map(c => c + r.s * st[r.a])), back: null });
+    // a grille must not suck air in through its own back: close that side of the casing
+    for (const c of o.cells) for (let a = 0; a < 3; a++) { const k = c - Math.sign(o.d[a]) * st[a]; if (Math.abs(o.d[a]) > 0.05 && word[k] === KIND.FLUID) { word[k] = KIND.SOLID; solidOf[k] = q.i; } }
+    // net opening seen by the air: every side of a grille cell that touches air counts
+    const A = o.e.area * q.t.size ** 2, own = new Set(o.cells), face = Math.max(0.2 * o.cells.length * o.w, o.cells.reduce((sum, c) => { for (let a = 0; a < 3; a++) for (const g of [1, -1]) { const k = c + g * st[a]; if (word[k] === KIND.FLUID && !own.has(k)) sum += g * o.d[a]; } return sum; }, 0)) * dx * dx, v = Math.min(o.e.speed * Math.sqrt(A / face), 0.2 * vs), flow = v * face, dT = o.e.watts ? o.e.watts / (AIR.rho * AIR.cp * flow) : 0, vin = flow / (r.cells.length * dx * dx);
+    const put = (g, u) => { const m = addMat({ 3: g.s * st[g.a], 4: T0, 6: g === r ? 1 : 0, 7: 0.1 }); for (const c of g.cells) { word[c] = KIND.INLET; solidOf[c] = 0; ringMat[c] = m; } return { m, u: u.map(x => x / vs) }; }; const into = [0, 0, 0]; into[r.a] = -r.s;
+    const mid = [0, 0, 0], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const c of o.cells) centre(c).forEach((x, a) => { mid[a] += x / o.cells.length; lo[a] = Math.min(lo[a], x); hi[a] = Math.max(hi[a], x); }); const b = [0, 1, 2].reduce((m, a) => (Math.abs(o.d[a]) > Math.abs(o.d[m]) ? a : m), 0), deep = Math.max(0.1, 2.6 * dx), away = deep + 1.2 * dx, plane = [], at = mid.map((x, a) => x + o.d[a] * away / Math.abs(o.d[b])), half = [0, 1, 2].map(a => (a === b ? 0.5 * dx : (hi[a] - lo[a]) / 2 + 0.5 * away + 1.5 * dx)), i0 = at.map((x, a) => Math.max(1, Math.floor((x - half[a]) / dx) + 1)), i1 = at.map((x, a) => Math.min([nx, ny, nz][a] - 2, a === b ? i0[a] : Math.floor((x + half[a]) / dx) + 1));
+    for (let z = i0[2]; z <= i1[2]; z++) for (let y = i0[1]; y <= i1[1]; y++) for (let x = i0[0]; x <= i1[0]; x++) { const c = x + sy * y + sz * z; if (word[c] === KIND.FLUID) plane.push(c); }
+    const E = { id: ++fxN, dir: o.d, thrust: 0, n: 0 }, helped = new Set(); for (const c of o.cells) { const p0 = centre(c); for (let t = 0.75 * dx; t <= deep + 0.5 * dx; t += 0.5 * dx) { const [x, y, z] = p0.map((v, a) => Math.floor((v + o.d[a] * t) / dx) + 1), k = x + sy * y + sz * z; if (x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1 && word[k] === KIND.FLUID) helped.add(k); } } for (const k of helped) fx[k] = withFx(fx[k], E); E.n = Math.max(1, helped.size);
+    vents.push({ id: q.t.id, out: put(o, o.d.map(x => x * v)), in: put(r, into.map(x => x * vin)), dT, flow, speed: v, drawn: r.cells.length, probe: Uint32Array.from([...r.cells.map(c => c + r.s * st[r.a]), ...plane]), d: o.d, b, aim: plane.length ? v * v * face : 0, cellArea: dx * dx, help: 0, push: E, unit: dt * dt / dx ** 4, back: null });
   }
   // heat and smoke from surfaces, spread over the faces that really touch air
   const faces = new Float64Array(placed.length + 1); for (let c = 0; c < n; c++) { if (word[c] !== KIND.FLUID) continue; for (const d of [1, -1, sy, -sy, sz, -sz]) { const s = solidOf[c + d]; if (s) faces[s]++; } }
@@ -160,7 +169,7 @@ export function buildSide(scene, k, { models = {}, cells = null, L = null, off =
   const walls = markSmooth(nx, ny, nz, cellsOut, { body: windy ? (c) => solidOf[c] > 0 : null });
   const matArr = new Float32Array(mats.length * MAT);
   const air = { // refresh materials for simulated time t (s): fans spin up, flushes end
-    at(t) { const up = Math.min(1, 0.15 + t / 0.4); for (const { m, list, near, sp } of live) { const a = mats[m]; a.fill(0); if (near) a[12] = slip; if (sp) a[15] = 0.02; for (const e of list) { if ((e.until !== undefined && t > e.until) || (e.from !== undefined && t < e.from)) continue; if (e.dir) { a[0] = e.dir[0]; a[1] = e.dir[1]; a[2] = e.dir[2]; if (e.thrust) { a[4] = 2e-4; a[3] = e.thrust * up * up / a[4]; } else { a[3] = Math.min(e.speed * up / vs, 0.2); a[4] = e.relax; } } if (e.porous) a[5] += e.porous; if (e.heat) a[6] += e.heat * dt; if (e.smoke) a[7] += e.smoke * dt; if (e.hold !== undefined) { a[8] = e.hold; a[9] = 0.05; } if (e.holdS) { a[10] = 1; a[11] = 0.05; } } } for (const v of vents) { const a = mats[v.out.m], b = mats[v.in.m], w = v.back || { T: T0, S: 0, p: 0 }, k = up * Math.max(0.5, Math.min(1.5, 1 + 8 * w.p)); for (let c = 0; c < 3; c++) { a[c] = v.out.u[c] * up; b[c] = v.in.u[c] * k; } a[4] = w.T + v.dT; a[5] = w.S; } mats.forEach((a, i) => matArr.set(a, i * MAT)); return matArr; }, vents,
+    at(t) { const up = Math.min(1, 0.15 + t / 0.4); for (const { m, list, near, sp } of live) { const a = mats[m]; a.fill(0); if (near) a[12] = slip; if (sp) a[15] = 0.02; for (const e of list) { if ((e.until !== undefined && t > e.until) || (e.from !== undefined && t < e.from)) continue; if (e.dir) { a[0] = e.dir[0]; a[1] = e.dir[1]; a[2] = e.dir[2]; if (e.thrust !== undefined) { a[4] = 2e-4; a[3] = e.thrust * up * up / a[4]; } else { a[3] = Math.min(e.speed * up / vs, 0.2); a[4] = e.relax; } } if (e.porous) a[5] += e.porous; if (e.heat) a[6] += e.heat * dt; if (e.smoke) a[7] += e.smoke * dt; if (e.hold !== undefined) { a[8] = e.hold; a[9] = 0.05; } if (e.holdS) { a[10] = 1; a[11] = 0.05; } } } for (const v of vents) { const a = mats[v.out.m], b = mats[v.in.m], w = v.back || { T: T0, S: 0, p: 0 }, k = up * Math.max(0.5, Math.min(1.5, 1 + 25 * w.p)); for (let c = 0; c < 3; c++) { a[c] = v.out.u[c] * up; b[c] = v.in.u[c] * k; } a[4] = T0 + (w.T - T0) * k / up + v.dT; a[5] = w.S * k / up; } mats.forEach((a, i) => matArr.set(a, i * MAT)); return matArr; }, vents,
     get changes() { return live.some(l => l.list.some(e => e.until !== undefined || e.from !== undefined)); }, list: live,
   };
   air.at(0);

@@ -141,10 +141,10 @@ export void scalar_rows(uniform Params * uniform P, uniform float Tin[], uniform
                         int ms = ((cj >> 21) & 1023u) * 16;
                         if (ms != 0) { float q = mats[ms + 2]; if (mats[ms] == 1) { float e = mats[ms + 1] - T, f = 6 * pow(spd + 1e-6f, 0.8f); float h = pow(3.375f * abs(e) + f * f * f, 1.0f / 3); q = min(P->hK * h, 0.3f) * e; } qT += q; qS += mats[ms + 3]; }
                     } else {
-                        float Tj = Tin[i + d], Sj = Sin[i + d], uf = sg * 0.5f * (vel[a * n + i] + vel[a * n + i + d]) * P->sc; float cf = 0.5f * (1 - abs(uf)), Tf, Sf; div += uf;
+                        float Tj = Tin[i + d], Sj = Sin[i + d], uf = sg * (KIND(cj) == 2 ? vel[a * n + i + d] : 0.5f * (vel[a * n + i] + vel[a * n + i + d])) * P->sc; float cf = 0.5f * (1 - abs(uf)), Tf, Sf; div += uf;
                         if (uf >= 0) { float Tb = T, Sb = S; if (KIND(cells[i - d]) != SOLID) { Tb = Tin[i - d]; Sb = Sin[i - d]; } Tf = T + cf * mc(T - Tb, Tj - T); Sf = S + cf * mc(S - Sb, Sj - S); }
                         else { float Tb = Tj, Sb = Sj; if (KIND(cj) == FLUID) { if (KIND(cells[i + 2 * d]) != SOLID) { Tb = Tin[i + 2 * d]; Sb = Sin[i + 2 * d]; } } Tf = Tj - cf * mc(Tj - T, Tb - Tj); Sf = Sj - cf * mc(Sj - S, Sb - Sj); }
-                        float al = min((P->alpha0 + P->invPrt * 0.5f * (nut + vel[3 * n + i + d])) * P->sc, 0.12f);
+                        float al = KIND(cj) == 2 ? 0.0f : min((P->alpha0 + P->invPrt * 0.5f * (nut + vel[3 * n + i + d])) * P->sc, 0.12f);
                         dT -= uf * (Tf - P->tRef) + al * (T - Tj); dS -= uf * Sf + al * (S - Sj);
                     }
                 }

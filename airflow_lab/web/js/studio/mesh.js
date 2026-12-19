@@ -4,7 +4,8 @@
 //
 // A mesh: { pos, nrm: Float32Array (3 per vertex), col: Uint8Array (r, g, b, finish),
 //           idx: Uint32Array, parts: [{ start, count, role, thin, zone }] }
-// roles: solid (closed body), shell (thin sheet), porous (leaves, mesh),
+// roles: ghost (solid to the air but not drawn), crack (a slit of k metres, not drawn),
+// solid (closed body), shell (thin sheet), porous (leaves, mesh),
 //        zone (invisible region of air: fan blades, flames, vents), look (drawn only)
 
 export const FINISH = { matte: 0, glass: 1, metal: 2, glow: 3 };

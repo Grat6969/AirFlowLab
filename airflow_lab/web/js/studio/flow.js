@@ -181,10 +181,10 @@ ${[['x', 1], ['y', g.nx], ['z', g.nx * g.ny]].flatMap(([a, st]) => [-1, 1].map(s
       let ms = matOf(cj);
       if (ms != 0u) { var w = mats[ms + 2u]; if (mats[ms] == 1.0) { let e = mats[ms + 1u] - s.x; let f = 6.0 * pow(spd + 1e-6, 0.8); let h = pow(3.375 * abs(e) + f * f * f, 0.33333333); w = min(P.hK * h, 0.3) * e; } q += vec2f(w, mats[ms + 3u]); }
     } else {
-      let sj = sin0[jn]; let vj = vel[jn]; let uf = ${sg < 0 ? '-' : ''}0.5 * (v.${a} + vj.${a}) * P.sc; let cf = 0.5 * (1.0 - abs(uf)); var sf: vec2f; div += uf;
+      let sj = sin0[jn]; let vj = vel[jn]; let vent = kindOf(cj) == 2u; let uf = ${sg < 0 ? '-' : ''}select(0.5 * (v.${a} + vj.${a}), vj.${a}, vent) * P.sc; let cf = 0.5 * (1.0 - abs(uf)); var sf: vec2f; div += uf;
       if (uf >= 0.0) { var b = s; let k = i + ${u32(-o)}; if (kindOf(cells[k]) != 1u) { b = sin0[k]; } sf = s + cf * mc(s - b, sj - s); }
       else { var b = sj; if (kindOf(cj) == 0u) { let k = i + ${u32(2 * o)}; if (kindOf(cells[k]) != 1u) { b = sin0[k]; } } sf = sj - cf * mc(sj - s, b - sj); }
-      let al = min((P.alpha0 + P.invPrt * 0.5 * (v.w + vj.w)) * P.sc, 0.12); d -= uf * (sf - ref0) + al * (s - sj);
+      let al = select(min((P.alpha0 + P.invPrt * 0.5 * (v.w + vj.w)) * P.sc, 0.12), 0.0, vent); d -= uf * (sf - ref0) + al * (s - sj);
     } }`; })).join('')}
   let th = s - ref0; var o = s + d + th * div + q - vec2f(P.fixT, P.fixS) * abs(th); let mi = matOf(fl);
   if (mi != 0u) { o += vec2f(mats[mi + 6u], mats[mi + 7u]) * P.sc; o += clamp(vec2f(mats[mi + 9u], mats[mi + 11u]) * P.sc, vec2f(0.0), vec2f(1.0)) * (vec2f(mats[mi + 8u], mats[mi + 10u]) - o); }
@@ -229,7 +229,7 @@ ${ENTRY} {
   let k = at(wg, nwg, lid); if (k * ${GROUP}u >= N) { return; } var a = vec4f(0.0); var b = vec4f(0.0);
   for (var i = k * ${GROUP}u; i < min(N, (k + 1u) * ${GROUP}u); i++) {
     if (kindOf(cells[i]) != 0u) { continue; } let v = vel[i].xyz; let th = s[i].x - P.tRef; var dv = 0.0;
-${[['x', 1], ['y', g.nx], ['z', g.nx * g.ny]].map(([a, st]) => `    if (kindOf(cells[i + ${st}u]) != 1u) { dv += 0.5 * (v.${a} + vel[i + ${st}u].${a}); } if (kindOf(cells[i - ${st}u]) != 1u) { dv -= 0.5 * (v.${a} + vel[i - ${st}u].${a}); }`).join('\n')}
+${[['x', 1], ['y', g.nx], ['z', g.nx * g.ny]].map(([a, st]) => `    { let ku = kindOf(cells[i + ${st}u]); let kd = kindOf(cells[i - ${st}u]); let u = vel[i + ${st}u].${a}; let w = vel[i - ${st}u].${a}; if (ku != 1u) { dv += select(0.5 * (v.${a} + u), u, ku == 2u); } if (kd != 1u) { dv -= select(0.5 * (v.${a} + w), w, kd == 2u); } }`).join('\n')}
     a += vec4f(th, s[i].y, 1.0, dot(v, v)); b += vec4f(abs(th), th * dv, s[i].y * dv, 0.0);
   }
   o[2u * k] = a; o[2u * k + 1u] = b;

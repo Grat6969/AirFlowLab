@@ -61,7 +61,7 @@ void init(Params *P, float *f, float *vel) { int n = P->n; // populations for a 
 }
 void totals(Params *P, float *T, float *S, float *vel, uint32_t *cells, double *out) { int nx = P->nx, ny = P->ny, n = P->n, st[3] = {1, nx, nx * ny}; double a = 0, b = 0, c = 0, d = 0, e = 0, g = 0, h = 0;
 #pragma omp parallel for schedule(static) reduction(+:a,b,c,d,e,g,h)
-  for (int i = 0; i < n; i++) { if (KIND(cells[i]) != 0) continue; float th = T[i] - P->tRef, dv = 0; for (int k = 0; k < 3; k++) { if (KIND(cells[i + st[k]]) != 1) dv += 0.5f * (vel[(size_t)k * n + i] + vel[(size_t)k * n + i + st[k]]); if (KIND(cells[i - st[k]]) != 1) dv -= 0.5f * (vel[(size_t)k * n + i] + vel[(size_t)k * n + i - st[k]]); }
+  for (int i = 0; i < n; i++) { if (KIND(cells[i]) != 0) continue; float th = T[i] - P->tRef, dv = 0; for (int k = 0; k < 3; k++) { uint32_t ku = KIND(cells[i + st[k]]), kd = KIND(cells[i - st[k]]); float v0 = vel[(size_t)k * n + i], u = vel[(size_t)k * n + i + st[k]], w = vel[(size_t)k * n + i - st[k]]; if (ku != 1) dv += ku == 2 ? u : 0.5f * (v0 + u); if (kd != 1) dv -= kd == 2 ? w : 0.5f * (v0 + w); }
     a += th; b += S[i]; c += 1; d += vel[i]*vel[i] + vel[n+i]*vel[n+i] + vel[2*n+i]*vel[2*n+i]; e += fabsf(th); g += th * dv; h += S[i] * dv; }
   out[0] = a; out[1] = b; out[2] = c; out[3] = d; out[4] = e; out[5] = g; out[6] = h; }
 void force(Params *P, float *f, uint32_t *cells, float *mats, float *vel, float *prs, uint32_t *nrm, uint32_t *list, int from, int to, double *out) { body_force(P, f, cells, mats, vel, prs, nrm, list, from, to, out); }
