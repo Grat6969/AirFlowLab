@@ -57,7 +57,7 @@ export const IDEAS = [
     title: 'Tailgate up or down?', question: 'Pickup truck at 65 mph',
     place: { type: 'road', wind: 29 }, things: [{ id: 'truck', what: 'pickup', at: [0, 0] }],
     sides: [{ label: 'Up' }, { label: 'Down', change: { truck: { opts: { tailgate: 'down' } } } }, { label: 'Off', change: { truck: { opts: { tailgate: 'off' } } } }, { label: 'Bed cover', change: { truck: { opts: { cover: true } } } }],
-    measure: { what: 'drag' }, time: { run: 1.6, clip: 12 }, detail: 'best', note: 'Tunnel tests on real pickups also find only a 1 to 5% difference' } },
+    measure: { what: 'dragrel', say: 'drag, tailgate up = 100%' }, time: { run: 1.6, clip: 12 }, detail: 'best', note: 'Tunnel tests on real pickups also find only a 1 to 5% difference' } },
   { id: 'furniture-race', group: 'Wind tunnel', scene: {
     title: 'Which furniture is the most aerodynamic?', question: 'All of it at 60 mph',
     place: { type: 'road', wind: 26.8 }, things: [{ id: 'couch', what: 'couch', at: [0, 0], turn: 270 }, { id: 'tub', what: 'bathtub', at: [0, 0], turn: 0, hide: true }, { id: 'fridge', what: 'fridge', at: [0, 0], hide: true, opts: { on: false } }, { id: 'toilet', what: 'toilet', at: [0, 0], hide: true, opts: { lid: 'down', flush: false } }].map(t => ({ ...t, turn: 270, heat: null })),
