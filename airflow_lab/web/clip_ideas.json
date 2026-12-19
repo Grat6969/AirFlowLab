@@ -1718,13 +1718,14 @@
     "what": "temp",
     "at": "tree",
     "say": "air at the treetop",
-    "best": "low"
+    "best": "none"
    },
+   "result": "The air is not the danger. The glow is",
    "time": {
     "run": 90,
     "clip": 12
    },
-   "note": "Warm air only. The fire also bakes nearby things directly, so keep trees well away"
+   "note": "Air only. Fire safety rule: keep a tree at least 3 ft from any heat source"
   }
  },
  {
@@ -1905,7 +1906,8 @@
    "time": {
     "run": 20,
     "clip": 11
-   }
+   },
+   "note": "Real lids still let a little out around the edge"
   }
  },
  {

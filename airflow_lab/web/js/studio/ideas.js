@@ -111,7 +111,7 @@ export const IDEAS = [
     place: { type: 'room', size: [5.4, 2.7, 4], air: 21, floor: 'wood' },
     things: [{ id: 'fire', what: 'fireplace', at: [1.6, 0.35], opts: { watts: 5000 } }, { id: 'tree', what: 'xmastree', at: [2.95, 0.95] }, { id: 'couch', what: 'couch', at: [2.2, 3.3], turn: 180 }, { id: 'dog', what: 'dog', at: [1.6, 1.7], turn: 60 }],
     sides: [{ label: 'Right beside it' }, { label: 'Across the room', change: { tree: { at: [4.6, 2.2] } } }],
-    show: { what: 'heat', slice: { axis: 'z', at: 0.85 }, camera: { az: 18 } }, measure: { what: 'temp', at: 'tree', say: 'air at the treetop', best: 'low' }, time: { run: 90, clip: 12 }, note: 'Warm air only. The fire also bakes nearby things directly, so keep trees well away' } },
+    show: { what: 'heat', slice: { axis: 'z', at: 0.85 }, camera: { az: 18 } }, measure: { what: 'temp', at: 'tree', say: 'air at the treetop', best: 'none' }, result: 'The air is not the danger. The glow is', time: { run: 90, clip: 12 }, note: 'Air only. Fire safety rule: keep a tree at least 3 ft from any heat source' } },
   { id: 'radiator-cover', group: 'Real answers', scene: {
     title: 'Do radiator covers waste heat?', question: 'Same radiator, same cold room',
     place: { type: 'room', size: [4, 2.5, 3.2], air: 14, floor: 'wood' },
@@ -123,7 +123,7 @@ export const IDEAS = [
     place: { type: 'room', size: [2, 2.4, 2.4], air: 21, floor: 'tile' },
     things: [{ id: 'toilet', what: 'toilet', at: [1, 0.45] }, you([1.5, 1.5], { turn: 215 })],
     sides: [{ label: 'Lid up' }, { label: 'Lid down', change: { toilet: { opts: { lid: 'down' } } } }],
-    show: { what: 'smoke', range: [0, 0.25], camera: { az: -32, el: 20 } }, measure: { what: 'smoke', at: [1, 1.2, 0.6], radius: 0.3, say: 'of bowl air, 4 ft up', best: 'low' }, time: { run: 20, clip: 11 } } },
+    show: { what: 'smoke', range: [0, 0.25], camera: { az: -32, el: 20 } }, measure: { what: 'smoke', at: [1, 1.2, 0.6], radius: 0.3, say: 'of bowl air, 4 ft up', best: 'low' }, time: { run: 20, clip: 11 }, note: 'Real lids still let a little out around the edge' } },
   { id: 'fridge-open', group: 'Real answers', scene: {
     title: 'Can an open fridge cool the kitchen?', question: 'One door, 20 minutes',
     place: { type: 'room', size: [3.6, 2.5, 3], air: 27, floor: 'tile' },
