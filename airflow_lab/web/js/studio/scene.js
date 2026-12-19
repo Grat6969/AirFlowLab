@@ -9,12 +9,15 @@ import { spinUp, KIND, MAT, MAX_MATS, AIR, C, cellWord, buildForceList, markSmoo
 import { THINGS, buildThing, optionsOf } from './things.js';
 import { Builder, transformed, mul, move, rot, scaleM, fillInside, fillSheet, fillSolid, bounds } from './mesh.js';
 
+export const MAX_PARTICLES = 50000;
 export const DETAIL = { // air cells per side of the clip
   draft: { label: 'Draft (quick look)', cells: 0.22e6 }, good: { label: 'Good', cells: 1.4e6 }, best: { label: 'Best', cells: 4e6 }, max: { label: 'Max (slow)', cells: 10e6 },
 };
 export const SHOW = {
   heat: { label: 'Temperature', scale: 'heat' }, smoke: { label: 'Smoke, steam, smell', scale: 'smoke' }, speed: { label: 'Air speed', scale: 'speed' }, pressure: { label: 'Pressure and wake', scale: 'pressure' },
 };
+export const LOOK = { whole: 'Whole room', sheet: 'One sheet, in 3D', flat: 'One sheet, flat' };
+const OLD_LOOK = { smoke: 'whole', slice: 'flat' }; // names from 0.2.0; its '3d' was a sheet nobody had asked for, unless they said where to cut
 export const MEASURE = {
   temp: 'Air temperature at a spot', roomtemp: 'Average room temperature', speed: 'Air speed at a spot', smoke: 'Smoke or smell at a spot', escaped: 'Share of smoke that got out', drag: 'Drag', dragrel: 'Drag compared with the first side', dragcoef: 'Drag coefficient (shape only)', lift: 'Lift', none: 'Nothing',
 };
@@ -47,8 +50,8 @@ export function checkScene(raw, models = {}) {
   let sides = Array.isArray(s.sides) && s.sides.length ? s.sides : [{ label: '' }]; if (sides.length > 4) { notes.push('A clip can compare up to four sides; I kept the first four.'); sides = sides.slice(0, 4); }
   out.sides = sides.map((q, k) => { const keep = new Set(ids); const r = { label: str(q?.label, sides.length > 1 ? `Side ${'ABCD'[k]}` : '', 60), change: {}, add: (Array.isArray(q?.add) ? q.add : []).map(thing).filter(Boolean) }; ids.clear(); for (const i of keep) ids.add(i); for (const [id, c] of Object.entries(q?.change || {})) { if (id !== 'place' && !out.things.some(t => t.id === id)) { notes.push(`Side ${'ABCD'[k]} changes "${id}", but nothing has that id.`); continue; } if (c && typeof c === 'object') r.change[id] = clone(c); } return r; });
   const w = s.show || {}, what = pick(w.what, Object.keys(SHOW), type === 'road' || type === 'tunnel' ? 'speed' : 'heat'), cam = w.camera || {};
-  out.show = { what, look: pick(w.look, ['slice', '3d', 'smoke'], what === 'smoke' ? 'smoke' : '3d'), range: Array.isArray(w.range) && w.range.length === 2 && w.range.every(v => num(v, null) !== null) ? w.range.map(Number) : null, scale: str(w.scale, SHOW[what].scale, 20),
-    slice: w.slice === false ? false : { axis: pick(w.slice?.axis, ['x', 'y', 'z'], 'z'), at: num(w.slice?.at, null) }, camera: { az: num(cam.az, null), el: num(cam.el, null, -20, 90), zoom: num(cam.zoom, 1, 0.2, 20), orbit: num(cam.orbit, 6, 0, 360), lens: pick(cam.lens, ['normal', 'wide', 'flat'], 'normal') }, streaks: w.streaks !== false, cut: w.cut === true, layout: pick(w.layout, ['auto', 'stack', 'side', 'grid'], 'auto') };
+  out.show = { what, look: pick(OLD_LOOK[w.look] || (w.look === '3d' && num(w.slice?.at, null) !== null ? 'sheet' : w.look), Object.keys(LOOK), 'whole'), particles: w.streaks === false ? 0 : num(w.particles, null, 0, MAX_PARTICLES), dots: pick(w.dots, ['air', 'white'], 'air'), haze: num(w.haze, 1, 0, 3), range: Array.isArray(w.range) && w.range.length === 2 && w.range.every(v => num(v, null) !== null) ? w.range.map(Number) : null, scale: str(w.scale, SHOW[what].scale, 20),
+    slice: w.slice === false ? false : { axis: pick(w.slice?.axis, ['x', 'y', 'z'], 'z'), at: num(w.slice?.at, null) }, camera: { az: num(cam.az, null), el: num(cam.el, null, -20, 90), zoom: num(cam.zoom, 1, 0.2, 20), orbit: num(cam.orbit, 6, 0, 360), lens: pick(cam.lens, ['normal', 'wide', 'flat'], 'normal') }, cut: w.cut === true, layout: pick(w.layout, ['auto', 'stack', 'side', 'grid'], 'auto') };
   const m = s.measure || {}; out.measure = { what: pick(m.what, Object.keys(MEASURE), type === 'road' || type === 'tunnel' ? 'drag' : 'roomtemp'), at: Array.isArray(m.at) && m.at.length === 3 ? m.at.map(v => num(v, 0)) : str(m.at, '', 40) || null, radius: num(m.radius, 0.2, 0.01, 50), say: str(m.say, '', 60), best: pick(m.best, ['low', 'high', 'none'], m.what === 'roomtemp' || m.what === 'temp' ? 'none' : 'low'), from: str(m.from, '', 40) || null };
   const t = s.time || {}; out.time = { run: num(t.run, type === 'road' || type === 'tunnel' ? 1.5 : 60, 0.05, 7200), clip: num(t.clip, 12, 3, 60), warm: num(t.warm, type === 'road' || type === 'tunnel' ? null : 0, 0, 3600), hold: num(t.hold, 2.5, 0, 10) };
   out.units = pick(s.units, ['us', 'metric'], 'us'); out.detail = pick(s.detail, Object.keys(DETAIL), 'good'); out.note = str(s.note, '', 160); out.result = str(s.result, '', 160); out.caption = str(s.caption, '', 2200); out.comment = s.comment && (s.comment.text || s.comment.user) ? { user: str(s.comment.user, '', 60), text: str(s.comment.text, '', 200) } : null; out.beats = (Array.isArray(s.beats) ? s.beats : []).slice(0, 12).map(b => ({ at: num(b?.at, 0, 0, 60), text: str(b?.text, '', 90), for: num(b?.for, 2, 0.3, 20) })).filter(b => b.text); out.theme = str(s.theme, 'night', 20);

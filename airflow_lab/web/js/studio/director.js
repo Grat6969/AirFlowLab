@@ -51,30 +51,43 @@ export class Director {
   rewind() { this.jobs = new Map(); this.tail = Promise.resolve(); this.made = this.k = -1; this.t = 0; for (const s of this.sides) { s.value = null; s.sum = s.n = 0; s.hist = []; } }
 
   // what to show, from the scene's settings or worked out from the set
-  look() {
-    const sc = this.scene, sh = sc.show, b0 = this.sides[0].b, room = sc.place.type === 'room', pr = sh.what === 'pressure'; const axis = { x: 0, y: 1, z: 2 }[sh.slice ? sh.slice.axis : 'z'];
-    const main = b0.bodies[0] || null, mid = (b) => { if (sh.slice && sh.slice.at !== null) return sh.slice.at + b.off[axis]; const m = b.mark || (main ? b.placed.find(p => p.id === main.t.id)?.box : null); if (Array.isArray(m)) return m[axis]; if (m) return (m.lo[axis] + m.hi[axis]) / 2; return (b.roomBox.lo[axis] + b.roomBox.hi[axis]) / 2; };
-    this.range = sh.range || Director.tuned.get(this.tuneKey()) || this.guessRange(); const flat = sh.look === 'slice', top = axis === 1; const cam = { az: sh.camera.az ?? (top ? 0 : axis === 0 ? (flat ? 90 : 62) : flat ? 0 : room ? -20 : -24), el: sh.camera.el ?? (top ? (flat ? 90 : 62) : flat ? 0 : room ? 17 : 14), lens: flat && sh.camera.lens === 'normal' ? 'flat' : sh.camera.lens, zoom: sh.camera.zoom }; this.cam = cam;
+  look() { this.aim(); this.dress(); }
+  // the camera, the part of the room it has to fit, and where the pictures go on the screen
+  aim() {
+    const sc = this.scene, sh = sc.show, b0 = this.sides[0].b, room = sc.place.type === 'room', axis = this.axis = { x: 0, y: 1, z: 2 }[sh.slice ? sh.slice.axis : 'z'], main = b0.bodies[0] || null;
+    const mid = (b) => { if (sh.slice && sh.slice.at !== null) return sh.slice.at + b.off[axis]; const m = b.mark || (main ? b.placed.find(p => p.id === main.t.id)?.box : null); if (Array.isArray(m)) return m[axis]; if (m) return (m.lo[axis] + m.hi[axis]) / 2; return (b.roomBox.lo[axis] + b.roomBox.hi[axis]) / 2; };
+    const flat = sh.look === 'flat', sheet = sh.look !== 'whole', top = sheet && axis === 1, side = sheet && axis === 0; const cam = this.cam = { az: sh.camera.az ?? (top ? 0 : side ? (flat ? 90 : 62) : flat ? 0 : room ? -20 : -24), el: sh.camera.el ?? (top ? (flat ? 90 : 62) : flat ? 0 : room ? 17 : 14), lens: flat && sh.camera.lens === 'normal' ? 'flat' : sh.camera.lens, zoom: sh.camera.zoom };
     // what the camera has to fit: the room, or the things plus some air around them
     const fitBox = (b) => { if (room) return { lo: b.roomBox.lo.map((v, a) => v - (b.holes.length ? 0.12 : 0)), hi: b.roomBox.hi }; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const s of this.sides) for (const p of s.b.placed) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.box.lo[a]); hi[a] = Math.max(hi[a], p.box.hi[a]); } if (lo[0] > hi[0]) return { lo: [0, 0, 0], hi: b.dims }; const s = Math.max(...hi.map((v, a) => v - lo[a])); if (b.windy) { lo[0] -= 0.12 * s; hi[0] += 0.5 * s; hi[1] += 0.18 * s; if (b.tunnel && sc.place.type === 'tunnel') lo[1] -= 0.12 * s; } else { lo[0] -= 0.22 * s; hi[0] += 0.22 * s; hi[1] += 0.75 * s; } for (let a = 0; a < 3; a++) { lo[a] = Math.max(lo[a], 0); hi[a] = Math.min(hi[a], b.dims[a]); } return { lo, hi }; };
     this.fit = this.sides.map(s => fitBox(s.b)); const box = this.fit[0];
     const aspectOf = (q) => { const probe = frameCamera(box, 1000, 1000, { ...q, zoom: 1 }); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let c = 0; c < 8; c++) { const v = probe.project([c & 1 ? box.hi[0] : box.lo[0], c & 2 ? box.hi[1] : box.lo[1], c & 4 ? box.hi[2] : box.lo[2]]); x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); } return (x1 - x0) / Math.max(1, y1 - y0); };
-    const lay = (want) => layout(this.format, this.sides.length, clamp(aspectOf(cam), 0.3, 4), want, !!(sc.title || sc.question), sc.measure.what !== 'none' || sc.sides.some(q => q.label)); this.L = lay(sh.layout);
+    this.L = layout(this.format, this.sides.length, clamp(aspectOf(cam), 0.3, 4), sh.layout, !!(sc.title || sc.question), sc.measure.what !== 'none' || sc.sides.some(q => q.label));
     // long things in squarish pictures: walk round toward the front until they fill the picture
-    if (!room && !flat && !top && sh.camera.az === null && axis === 2) { const p = this.L.panels[0]; let best = cam.az, gap = 1e9; for (let az = -20; az >= -50; az -= 5) { const g = Math.abs(Math.log(aspectOf({ ...cam, az }) / (p.w / p.ih))) + 0.004 * Math.abs(az + 24); if (g < gap - 1e-6) { gap = g; best = az; } } cam.az = best; }
+    if (!room && !flat && !top && sh.camera.az === null && !side) { const p = this.L.panels[0]; let best = cam.az, gap = 1e9; for (let az = -20; az >= -50; az -= 5) { const g = Math.abs(Math.log(aspectOf({ ...cam, az }) / (p.w / p.ih))) + 0.004 * Math.abs(az + 24); if (g < gap - 1e-6) { gap = g; best = az; } } cam.az = best; }
     for (let i = 0; i < this.sides.length; i++) {
-      const s = this.sides[i], b = s.b, at = clamp(mid(b), 0.6 * b.dx, b.dims[axis] - 0.6 * b.dx), smoke = sh.look === 'smoke'; s.sliceAt = at; s.axis = axis; const region = room ? { lo: b.holes.length ? [0, 0, 0] : [...b.roomBox.lo], hi: b.holes.length ? [...b.dims] : [...b.roomBox.hi] } : { lo: [0, 0, 0], hi: [...b.dims] }; if (!room && !b.windy) { const f = this.fit[i], sp = 0.35 * Math.max(...f.hi.map((v, a) => v - f.lo[a])); for (let a = 0; a < 3; a++) { region.lo[a] = Math.max(0, f.lo[a] - sp * (a === 0 ? 1.2 : 0.6)); region.hi[a] = Math.min(b.dims[a], f.hi[a] + sp * (a === 0 ? 1.4 : 0.6)); } } s.region = region;
-      const onSlice = sh.slice !== false && !smoke; s.draw?.destroy?.(); const n = sh.streaks && s.flow ? (onSlice ? 620 : 900) : 0; const sb = { lo: [...region.lo], hi: [...region.hi] }; if (onSlice) { sb.lo[axis] = Math.max(0, at - 3 * b.dx); sb.hi[axis] = Math.min(b.dims[axis], at + 3 * b.dx); }
-      s.draw = this.R.attach(s.stage, s.flow, { streaks: n, axis: onSlice ? axis : -1, plane: at + (onSlice ? this.towardCamera(axis) * 0.25 * b.dx : 0), box: sb, pressure: pr, life: 60 }); s.onSlice = onSlice; s.zoomTo = null;
+      const s = this.sides[i], b = s.b; s.sliceAt = clamp(mid(b), 0.6 * b.dx, b.dims[axis] - 0.6 * b.dx); s.axis = axis; s.onSlice = sheet && sh.slice !== false; s.zoomTo = null;
+      // the air that is drawn: the room, or the box around the things
+      const region = room ? { lo: b.holes.length ? [0, 0, 0] : [...b.roomBox.lo], hi: b.holes.length ? [...b.dims] : [...b.roomBox.hi] } : { lo: [0, 0, 0], hi: [...b.dims] }, f = this.fit[i], long = Math.max(...f.hi.map((v, a) => v - f.lo[a])); if (!room && (!b.windy || !sheet)) { const sp = 0.35 * long; for (let a = 0; a < 3; a++) { region.lo[a] = Math.max(0, f.lo[a] - sp * (a === 0 ? (b.windy ? 0.9 : 1.2) : 0.6)); region.hi[a] = Math.min(b.dims[a], f.hi[a] + sp * (a === 0 ? (b.windy ? 2.2 : 1.4) : 0.6)); } } s.region = region; s.long = room ? Math.max(...b.roomBox.hi.map((v, a) => v - b.roomBox.lo[a])) : long / 1.6;
+    }
+  }
+  // how many particles each picture gets: the number asked for, or what suits the look
+  particles(s) { const n = this.scene.show.particles; return n ?? (s.onSlice ? 620 : Math.round(5200 / Math.sqrt(this.sides.length))); }
+  // field textures and particles; only needed again when the look itself changes
+  dress() {
+    const sh = this.scene.show; this.range = sh.range || Director.tuned.get(this.tuneKey()) || this.guessRange();
+    for (const s of this.sides) {
+      const b = s.b, axis = s.axis, at = s.sliceAt, box = { lo: [...s.region.lo], hi: [...s.region.hi] }; if (s.onSlice) { box.lo[axis] = Math.max(0, at - 3 * b.dx); box.hi[axis] = Math.min(b.dims[axis], at + 3 * b.dx); }
+      if (s.draw) { const keep = s.stage.destroy; s.stage.destroy = () => {}; s.draw.destroy(); s.stage.destroy = keep; }
+      s.draw = this.R.attach(s.stage, s.flow, { streaks: s.flow ? this.particles(s) : 0, axis: s.onSlice ? axis : -1, plane: at + (s.onSlice ? this.towardCamera(axis) * 0.25 * b.dx : 0), box, pressure: sh.what === 'pressure', life: s.onSlice ? 60 : 90 });
     }
   }
   towardCamera(axis) { const c = frameCamera(this.fit[0], 100, 100, this.cam).dir[axis]; return c >= 0 ? 1 : -1; }
-  // change the look without rebuilding the air (camera, colours, slice, theme, text)
-  relook(scene) { this.scene = { ...this.scene, title: scene.title, question: scene.question, show: scene.show, units: scene.units, theme: scene.theme, note: scene.note, comment: scene.comment, beats: scene.beats, result: scene.result, measure: { ...this.scene.measure, say: scene.measure.say, best: scene.measure.best }, sides: this.scene.sides.map((s, i) => ({ ...s, label: scene.sides[i]?.label ?? s.label })) }; for (const s of this.sides) { const st = s.stage, d = s.draw; if (d) { const keep = st.destroy; st.destroy = () => {}; d.destroy(); st.destroy = keep; s.draw = null; } } this.look(); }
+  // change the look without rebuilding the air (camera, colours, sheet, theme, text)
+  relook(scene) { this.scene = { ...this.scene, title: scene.title, question: scene.question, show: scene.show, units: scene.units, theme: scene.theme, note: scene.note, comment: scene.comment, beats: scene.beats, result: scene.result, measure: { ...this.scene.measure, say: scene.measure.say, best: scene.measure.best }, sides: this.scene.sides.map((s, i) => ({ ...s, label: scene.sides[i]?.label ?? s.label })) }; this.look(); }
 
   // A fast, rough run of the whole clip to see which colours it needs, so the scale fits
   // what really happens. Remembered, so the still picture, draft and video match.
-  tuneKey() { const s = this.scene; return JSON.stringify([s.place, s.things, s.sides.map(q => [q.change, q.add]), s.show.what, s.show.look === 'smoke', s.show.slice, s.time.run]); }
+  tuneKey() { const s = this.scene; return JSON.stringify([s.place, s.things, s.sides.map(q => [q.change, q.add]), s.show.what, s.show.look === 'whole', s.show.slice, s.time.run]); }
   async tune(shared, cells = 42000) {
     const sc = this.scene, what = sc.show.what, key = this.tuneKey(), T0 = sc.place.air; if (Director.tuned.has(key) || what === 'pressure' || (what === 'speed' && this.sides[0].b.windy)) return; const got = [];
     for (let k = 0; k < this.sides.length; k++) {
@@ -144,17 +157,17 @@ export class Director {
   }
   // Only the numbers, no pictures: for checking one detail level against another.
   async numbers(onStep = null) { const N = this.frames, far = this.sides[0]?.flow?.twin ? 0 : 6; for (let k = 0; k <= N; k++) { for (let q = k; q <= Math.min(k + far, N); q++) this.order(q, false); const o = await this.arrive(k); if (!o) return null; this.k = k; this.t = o.t; onStep?.(k, N); } return this.finals(); }
-  swingAt(u) { const orb = this.scene.show.camera.orbit; return this.scene.show.look === 'slice' ? 0 : orb > 40 ? orb * (u - 0.5) : 0.5 * orb * Math.sin((u - 0.5) * Math.PI); } // u: 0 start of the video, 1 end
+  swingAt(u) { const orb = this.scene.show.camera.orbit; return this.scene.show.look === 'flat' || this.steady ? 0 : orb > 40 ? orb * (u - 0.5) : 0.5 * orb * Math.sin((u - 0.5) * Math.PI); } // u: 0 start of the video, 1 end
   // Draw the air as it is now, at once (camera moves in the app's still picture).
   async paint(k, c) { await this.put(k, c, this.shoot(k)); }
   // Order the pictures of frame k, one per side: [{ px: promise of pixels, w, h, mark }]
   shoot(k) {
     const sc = this.scene, L = this.L, T = k / this.fps, total = this.total / this.fps, th = THEMES[sc.theme] || THEMES.night, sh = sc.show, shots = [], swing = this.swingAt(T / Math.max(total, 1e-3));
-    const room = sc.place.type === 'room', scale = SCALES[sh.scale] ? sh.scale : 'heat', T0 = sc.place.air;
+    const scale = SCALES[sh.scale] ? sh.scale : 'heat';
     for (let i = 0; i < this.sides.length; i++) {
-      const s = this.sides[i], p = L.panels[i], w = Math.max(16, Math.round(p.w * this.scale)), h = Math.max(16, Math.round(p.ih * this.scale)), flat = sh.look === 'slice', cam = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + swing, fit: s.zoomTo ||= fitFor([0, 0.25, 0.5, 0.75, 1].map(u => frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + this.swingAt(u) }).raw), this.cam.zoom) }); s.flow?.sync?.();
-      const base = sh.what === 'heat' ? s.b.side.place.air : 0, lo = this.range[0] - base, hi = this.range[1] - base, tw = this.towardCamera(s.axis), nrm = [0, 0, 0]; nrm[s.axis] = tw; const cut = flat || sh.cut ? { n: nrm, w: s.sliceAt * tw + 0.02 * s.b.dx } : null; void T0;
-      const px = quiet(this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'smoke' ? (sh.what === 'smoke' ? 9 : 2.2) * 4 / Math.max(...s.b.roomBox.hi.map((v, a) => v - s.b.roomBox.lo[a])) * (room ? 1 : 1.6) : 0, streak: sh.streaks ? Math.max(1.3, (p.w > 700 ? 2.5 : 2) * this.scale) : 0, streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 })); const m = s.b.mark ? cam.project(s.b.mark) : null; shots.push({ px, w, h, mark: m ? [m[0] / w, m[1] / h] : null });
+      const s = this.sides[i], p = L.panels[i], w = Math.max(16, Math.round(p.w * this.scale)), h = Math.max(16, Math.round(p.ih * this.scale)), flat = sh.look === 'flat', cam = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + swing, fit: s.zoomTo ||= fitFor([0, 0.25, 0.5, 0.75, 1].map(u => frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + this.swingAt(u) }).raw), this.cam.zoom) }); s.flow?.sync?.();
+      const base = sh.what === 'heat' ? s.b.side.place.air : 0, lo = this.range[0] - base, hi = this.range[1] - base, tw = this.towardCamera(s.axis), nrm = [0, 0, 0]; nrm[s.axis] = tw; const cut = flat || sh.cut ? { n: nrm, w: s.sliceAt * tw + 0.02 * s.b.dx } : null;
+      const px = quiet(this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'whole' ? sh.haze * (sh.what === 'smoke' ? 9 : sh.what === 'speed' && !s.b.windy ? 3.2 : 2.2) * 4 / s.long : 0, still: s.b.windy && sh.what === 'speed' ? sc.place.wind : 0, streak: s.draw.n ? Math.max(1.15, (p.w > 700 ? 2.5 : 2) * this.scale * clamp((s.onSlice ? 1 : 0.92) * Math.pow(6000 / Math.max(s.draw.n, 2000), 0.16), 0.6, 1.1)) : 0, streakTint: sh.dots === 'air' && !s.onSlice ? 1 : 0, streakDepth: s.onSlice ? 0 : Math.hypot(...cam.eye.map((v, a) => v - (this.fit[i].lo[a] + this.fit[i].hi[a]) / 2)), streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 })); const m = s.b.mark ? cam.project(s.b.mark) : null; shots.push({ px, w, h, mark: m ? [m[0] / w, m[1] / h] : null });
     }
     return shots;
   }

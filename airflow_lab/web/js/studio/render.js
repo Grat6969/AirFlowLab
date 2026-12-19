@@ -1,6 +1,6 @@
 // Draws a side of the clip in 3D on the graphics card: the room and the things in
-// it, a colour slice through the air, streaks that ride the flow, smoke and heat
-// as glowing volume, and pressure painted on surfaces. Returns plain pixels, which
+// it, the air of the whole room as coloured haze with particles riding the flow, or one
+// sheet cut through it, smoke, and pressure painted on surfaces. Returns plain pixels, which
 // frame.js lays out with titles and numbers.
 
 import { KIND } from './flow.js';
@@ -36,7 +36,7 @@ struct View {
   look: vec4f,     // volume density, streak width (pixels), seconds, clip on
   size: vec4f,     // pixels w, h, ambient, 1 = there is simulated air
   bg: vec4f,       // background colour (linear)
-  room: vec4f,     // region that counts as indoors: x0, x1, z0, z1
+  still: vec4f,    // field value of untouched air, which stays clear in the haze
   plane: vec4f,    // slice axis, position, spacing of floor grid, floor kind
 };
 @group(0) @binding(0) var<uniform> V: View;
@@ -52,6 +52,14 @@ fn tone(c: vec3f) -> vec3f { let x = c * 1.05; return pow(clamp(x * (2.51 * x + 
 fn untone(c: vec3f) -> vec3f { return pow(c, vec3f(1.0 / 2.2)); }
 `;
 
+// how thick and what colour the haze is at a point: clear where the air is untouched
+const HAZE = /* wgsl */`
+fn hazeAt(p: vec3f, f: vec4f) -> vec4f {
+  if (V.range.x > 2.5) { let x = extraAt(p); let w = x.g / max(x.a, 1e-3); return vec4f(scaleCol(0.5 + 0.5 * w), smoothstep(0.35, 0.9, w)); }
+  let u = (fieldValue(f) - V.range.y) / (V.range.z - V.range.y); let z0 = clamp((V.still.x - V.range.y) / (V.range.z - V.range.y), 0.0, 1.0);
+  let dev = abs(u - z0) / max(max(z0, 1.0 - z0), 1e-3); return vec4f(scaleCol(u), smoothstep(0.03, 0.9, dev) * (0.35 + 0.9 * min(dev, 1.5)));
+}
+`;
 const PACK = /* wgsl */`
 struct P { nx: u32, ny: u32, nz: u32, want: u32, velScale: f32, tRef: f32, toPa: f32, mixp: f32, uRef: f32, p0: f32, p1: f32, p2: f32 };
 @group(0) @binding(0) var<uniform> p: P;
@@ -179,7 +187,7 @@ struct SO { @builtin(position) pos: vec4f, @location(0) w: vec3f };
   return vec4f(untone(scaleCol(t)) , a);
 }
 `;
-const VOLUME = VIEW + /* wgsl */`
+const VOLUME = VIEW + HAZE + /* wgsl */`
 @group(1) @binding(0) var depthT: texture_depth_multisampled_2d;
 struct BO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> BO { var o: BO; let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0; o.pos = vec4f(p, 0.0, 1.0); o.uv = p; return o; }
@@ -195,16 +203,11 @@ fn noise(p: vec2f) -> f32 { return fract(52.9829189 * fract(0.06711056 * p.x + 0
   let N = 88.0; let h = (e - s) / N; let hard = V.range.x; var col = vec3f(0.0); var T = 1.0; var t = s + h * noise(i.pos.xy);
   for (var k = 0; k < 88; k++) {
     let p = a + d * t; t += h; let f = texAt(p); if (f.a < 0.05) { continue; }
-    var den: f32; var c: vec3f;
-    if (hard > 2.5) { let x = extraAt(p); let w = x.g / max(x.a, 1e-3); den = smoothstep(0.35, 0.9, w); c = scaleCol(0.5 + 0.5 * w); }
-    else {
-      let v = fieldValue(f); let u = (v - V.range.y) / (V.range.z - V.range.y); let z0 = clamp(-V.range.y / (V.range.z - V.range.y), 0.0, 1.0);
-      let dev = abs(u - z0) / max(max(z0, 1.0 - z0), 1e-3); den = smoothstep(0.03, 0.9, dev) * (0.35 + 0.9 * min(dev, 1.5)); c = scaleCol(u);
-      if (hard > 0.5 && hard < 1.5) { // smoke: lit from above, darker where thick
-        let l = V.light.xyz; let q = fieldValue(texAt(p + l * 5.0 * V.dim.w)) + fieldValue(texAt(p + l * 12.0 * V.dim.w)); let th = exp(-1.1 * q / max(V.range.z, 1e-6)); c = c * (0.42 + 0.85 * th);
-      }
+    let z = hazeAt(p, f); var c = z.rgb;
+    if (hard > 0.5 && hard < 1.5) { // smoke: lit from above, darker where thick
+      let l = V.light.xyz; let q = fieldValue(texAt(p + l * 5.0 * V.dim.w)) + fieldValue(texAt(p + l * 12.0 * V.dim.w)); let th = exp(-1.1 * q / max(V.range.z, 1e-6)); c = c * (0.42 + 0.85 * th);
     }
-    let al = 1.0 - exp(-den * V.look.x * h); col += T * al * c; T *= 1.0 - al; if (T < 0.02) { break; }
+    let al = 1.0 - exp(-z.a * V.look.x * h); col += T * al * c; T *= 1.0 - al; if (T < 0.02) { break; }
   }
   return vec4f(untone(col / max(1.0 - T, 1e-4)), 1.0 - T);
 }
@@ -243,28 +246,45 @@ fn velAt(p: vec3f) -> vec3f {
   age[i] = a;
 }
 `;
-const STREAK = VIEW + /* wgsl */`
+const STREAK = VIEW + HAZE + /* wgsl */`
 @group(1) @binding(0) var<storage, read> trail: array<vec4f>;
 @group(1) @binding(1) var<storage, read> age: array<vec2f>;
-struct SI { head: f32, speed: f32, bright: f32, pad: f32 };
+struct SI { head: f32, speed: f32, bright: f32, tint: f32, depth: f32, p0: f32, p1: f32, p2: f32 };
 @group(1) @binding(2) var<uniform> S: SI;
 struct SO { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) v: f32, @location(2) w: vec3f };
+// how much of a particle still shows through the haze between it and the camera
+fn through(p: vec3f) -> f32 {
+  if (V.look.x <= 0.0) { return 1.0; } let d = V.eye.xyz - p; let L = min(length(d), 1.2 * length(V.dim.xyz)); let e = normalize(d); var s = 0.0;
+  for (var k = 0; k < 10; k++) { let q = p + e * L * (f32(k) + 0.5) / 10.0; if (any(q < vec3f(0.0)) || any(q > V.dim.xyz)) { break; } let f = texAt(q); if (f.a > 0.05) { s += hazeAt(q, f).a; } }
+  return 0.28 + 0.72 * exp(-0.8 * s * V.look.x * L / 10.0);
+}
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SO {
   let H = ${TRAIL}u; let id = ii / (H - 1u); let k = ii % (H - 1u); let h = u32(S.head);
   let A = trail[id * H + (h + H - k) % H]; let B = trail[id * H + (h + 2u * H - k - 1u) % H];
   let a = V.vp * vec4f(A.xyz, 1.0); let b = V.vp * vec4f(B.xyz, 1.0); let sa = a.xy / a.w * V.size.xy * 0.5; let sb = b.xy / b.w * V.size.xy * 0.5;
   var d = sa - sb; let l = length(d); d = select(vec2f(1.0, 0.0), d / max(l, 1e-4), l > 1e-3); let nrm = vec2f(-d.y, d.x);
   var Q = array<vec2f, 6>(vec2f(0, -1), vec2f(1, -1), vec2f(1, 1), vec2f(0, -1), vec2f(1, 1), vec2f(0, 1)); let q = Q[vi];
-  let f = 1.0 - (f32(k) + q.x) / f32(H - 1u); let wd = V.look.y * (0.35 + 0.65 * f) + 1.0; let c = select(a, b, q.x > 0.5);
-  var o: SO; o.pos = vec4f(c.xy + (nrm * q.y * wd) / (V.size.xy * 0.5) * c.w, c.z - 0.0002 * c.w, c.w); o.v = q.y * wd; o.w = select(A.xyz, B.xyz, q.x > 0.5);
+  let f = 1.0 - (f32(k) + q.x) / f32(H - 1u); let c = select(a, b, q.x > 0.5); let near = select(1.0, clamp(S.depth / max(c.w, 1e-3), 0.55, 1.7), S.depth > 0.0); let wd = (V.look.y * (0.35 + 0.65 * f) + 1.0) * near; // nearer ones a little bigger
+  var o: SO; o.pos = vec4f(c.xy + (nrm * q.y * wd) / (V.size.xy * 0.5) * c.w, c.z - 0.0002 * c.w, c.w); o.v = q.y * wd / near; o.w = select(A.xyz, B.xyz, q.x > 0.5);
   let g = age[id]; let fade = smoothstep(0.0, 6.0, g.x) * smoothstep(0.0, 8.0, g.y - g.x);
-  o.a = f * fade * smoothstep(0.02, 0.22, A.w / S.speed) * select(0.0, 1.0, l > 0.02); if (a.w <= 0.0 || b.w <= 0.0) { o.a = 0.0; } return o;
+  o.a = f * fade * smoothstep(0.02, 0.22, A.w / S.speed) * select(0.0, 1.0, l > 0.02); if (a.w <= 0.0 || b.w <= 0.0) { o.a = 0.0; } if (o.a > 0.01) { o.a *= through(o.w); } return o;
 }
-@fragment fn fs(i: SO) -> @location(0) vec4f {
-  if (V.look.w > 0.5 && dot(V.clip.xyz, i.w) > V.clip.w + 0.02) { discard; }
+fn paint(i: SO) -> vec4f {
+  if (V.look.w > 0.5 && dot(V.clip.xyz, i.w) > V.clip.w + 0.02) { return vec4f(0.0); }
   let e = abs(i.v); let core = 1.0 - smoothstep(V.look.y * 0.35, V.look.y * 0.75 + 0.3, e); let halo = 1.0 - smoothstep(V.look.y * 0.5, V.look.y + 1.0, e);
-  return vec4f(vec3f(mix(0.02, 1.0, core)), i.a * S.bright * max(core, 0.45 * halo));
+  var c = vec3f(1.0); var a = i.a * S.bright;
+  if (S.tint > 0.0) { // the colour of the air it rides in, kept bright; in wind the untouched stream steps back
+    let t = (fieldValue(texAt(i.w)) - V.range.y) / (V.range.z - V.range.y); var k = untone(scaleCol(t)); let top = max(k.r, max(k.g, k.b)); k *= max(top, 0.8) / max(top, 0.02); c = mix(c, mix(k, vec3f(1.0), 0.22), S.tint);
+    if (V.still.x > 0.0) { let z0 = (V.still.x - V.range.y) / (V.range.z - V.range.y); a *= mix(0.42, 1.0, smoothstep(0.03, 0.22, abs(t - z0))); }
+  }
+  return vec4f(c * mix(0.02, 1.0, core), a * max(core, 0.45 * halo));
 }
+@fragment fn fs(i: SO) -> @location(0) vec4f { return paint(i); }
+`;
+// particles inside haze are drawn after it, so they do their own depth test
+const STREAK_IN = STREAK + /* wgsl */`
+@group(2) @binding(0) var depthT: texture_depth_multisampled_2d;
+@fragment fn fsIn(i: SO) -> @location(0) vec4f { if (textureLoad(depthT, vec2i(i.pos.xy), 0) < i.pos.z) { discard; } return paint(i); }
 `;
 
 // ---------- matrices (column-major) ----------
@@ -315,14 +335,14 @@ export class Renderer {
   constructor(gpu) {
     const d = this.device = gpu.device; this.gpu = gpu; this.fmt = 'rgba8unorm';
     const mod = (code) => d.createShaderModule({ code }), U = GPUShaderStage;
-    this.bgl0 = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: U.VERTEX | U.FRAGMENT, buffer: {} }, { binding: 1, visibility: U.FRAGMENT, sampler: {} }, { binding: 2, visibility: U.FRAGMENT, texture: { viewDimension: '3d' } }, { binding: 3, visibility: U.FRAGMENT, texture: {} }, { binding: 4, visibility: U.FRAGMENT, texture: { viewDimension: '3d' } }] });
+    this.bgl0 = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: U.VERTEX | U.FRAGMENT, buffer: {} }, { binding: 1, visibility: U.VERTEX | U.FRAGMENT, sampler: {} }, { binding: 2, visibility: U.VERTEX | U.FRAGMENT, texture: { viewDimension: '3d' } }, { binding: 3, visibility: U.VERTEX | U.FRAGMENT, texture: {} }, { binding: 4, visibility: U.VERTEX | U.FRAGMENT, texture: { viewDimension: '3d' } }] });
     this.bglS = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: U.FRAGMENT, texture: { sampleType: 'depth' } }, { binding: 1, visibility: U.FRAGMENT, sampler: { type: 'comparison' } }] });
     this.bglD = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: U.FRAGMENT, texture: { sampleType: 'depth', multisampled: true } }] });
     this.bglT = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: U.VERTEX, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: U.VERTEX, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: U.VERTEX | U.FRAGMENT, buffer: {} }] });
     const pl = (...b) => d.createPipelineLayout({ bindGroupLayouts: b });
     const vtx = [{ arrayStride: 28, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'unorm8x4' }] }];
     const over = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
-    const ds = (w, c) => ({ format: 'depth24plus', depthWriteEnabled: w, depthCompare: c }), ms = { count: 4 }, M = mod(MESH), S = mod(SLICE), K = mod(STREAK), B = mod(BACK), VO = mod(VOLUME);
+    const ds = (w, c) => ({ format: 'depth24plus', depthWriteEnabled: w, depthCompare: c }), ms = { count: 4 }, M = mod(MESH), S = mod(SLICE), K = mod(STREAK), KI = mod(STREAK_IN), B = mod(BACK), VO = mod(VOLUME);
     const rp = (o) => d.createRenderPipeline(o);
     this.pMesh = rp({ layout: pl(this.bgl0, this.bglS), vertex: { module: M, entryPoint: 'vs', buffers: vtx }, fragment: { module: M, entryPoint: 'fs', targets: [{ format: this.fmt }] }, primitive: {}, depthStencil: ds(true, 'less'), multisample: ms });
     this.pFloor = rp({ layout: pl(this.bgl0, this.bglS), vertex: { module: M, entryPoint: 'vs', buffers: vtx }, fragment: { module: M, entryPoint: 'fsFloor', targets: [{ format: this.fmt }] }, primitive: {}, depthStencil: ds(true, 'less'), multisample: ms });
@@ -330,6 +350,7 @@ export class Renderer {
     this.pBack = rp({ layout: pl(this.bgl0), vertex: { module: B, entryPoint: 'vs' }, fragment: { module: B, entryPoint: 'fs', targets: [{ format: this.fmt }] }, primitive: {}, depthStencil: ds(false, 'always'), multisample: ms });
     this.pSlice = rp({ layout: pl(this.bgl0), vertex: { module: S, entryPoint: 'vs', buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] }, fragment: { module: S, entryPoint: 'fs', targets: [{ format: this.fmt, blend: over }] }, primitive: {}, depthStencil: ds(true, 'less'), multisample: ms });
     this.pStreak = rp({ layout: pl(this.bgl0, this.bglT), vertex: { module: K, entryPoint: 'vs' }, fragment: { module: K, entryPoint: 'fs', targets: [{ format: this.fmt, blend: over }] }, primitive: {}, depthStencil: ds(false, 'less-equal'), multisample: ms });
+    this.pStreakIn = rp({ layout: pl(this.bgl0, this.bglT, this.bglD), vertex: { module: KI, entryPoint: 'vs' }, fragment: { module: KI, entryPoint: 'fsIn', targets: [{ format: this.fmt, blend: over }] }, primitive: {} });
     this.pVol = rp({ layout: pl(this.bgl0, this.bglD), vertex: { module: VO, entryPoint: 'vs' }, fragment: { module: VO, entryPoint: 'fs', targets: [{ format: this.fmt, blend: over }] }, primitive: {} });
     this.pShadow = rp({ layout: pl(this.bgl0), vertex: { module: mod(SHADOWS), entryPoint: 'vs', buffers: [{ arrayStride: 28, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 } });
     this.cPack = d.createComputePipeline({ layout: 'auto', compute: { module: mod(PACK), entryPoint: 'main' } }); this.cPack2 = d.createComputePipeline({ layout: 'auto', compute: { module: mod(PACK2), entryPoint: 'main' } }); this.cMove = d.createComputePipeline({ layout: 'auto', compute: { module: mod(MOVE), entryPoint: 'main' } });
@@ -352,7 +373,7 @@ export class Renderer {
       a.packBG = [0, 1].map(s => d.createBindGroup({ layout: this.cPack.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: a.pk } }, { binding: 1, resource: { buffer: flow.vel } }, { binding: 2, resource: { buffer: flow.s[s] } }, { binding: 3, resource: { buffer: flow.cells } }, { binding: 4, resource: a.field.createView() }] }));
       if (a.extra) { a.avg = d.createBuffer({ size: flow.n * 8, usage: B.STORAGE }); a.pack2BG = d.createBindGroup({ layout: this.cPack2.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: a.pk } }, { binding: 1, resource: { buffer: flow.vel } }, { binding: 2, resource: { buffer: flow.prs } }, { binding: 3, resource: { buffer: flow.cells } }, { binding: 4, resource: { buffer: a.avg } }, { binding: 5, resource: a.extra.createView() }] }); }
       const n = a.n = opts.streaks || 0;
-      if (n) { a.trail = d.createBuffer({ size: n * TRAIL * 16, usage: B.STORAGE }); a.age = d.createBuffer({ size: n * 8, usage: B.STORAGE | B.COPY_DST }); a.mb = d.createBuffer({ size: 80, usage: B.UNIFORM | B.COPY_DST }); a.sb = d.createBuffer({ size: 16, usage: B.UNIFORM | B.COPY_DST });
+      if (n) { a.trail = d.createBuffer({ size: n * TRAIL * 16, usage: B.STORAGE }); a.age = d.createBuffer({ size: n * 8, usage: B.STORAGE | B.COPY_DST }); a.mb = d.createBuffer({ size: 80, usage: B.UNIFORM | B.COPY_DST }); a.sb = d.createBuffer({ size: 32, usage: B.UNIFORM | B.COPY_DST });
         a.moveBG = d.createBindGroup({ layout: this.cMove.getBindGroupLayout(0), entries: [a.mb, flow.vel, flow.cells, a.trail, a.age].map((b, k) => ({ binding: k, resource: { buffer: b } })) }); a.streakBG = d.createBindGroup({ layout: this.bglT, entries: [a.trail, a.age, a.sb].map((b, k) => ({ binding: k, resource: { buffer: b } })) }); }
     }
     a.sliceVB = d.createBuffer({ size: 72, usage: B.VERTEX | B.COPY_DST });
@@ -372,7 +393,7 @@ export class Renderer {
     const F = ['heat', 'smoke', 'speed', 'pressure'].indexOf(look.field), L = norm(look.light || [0.45, 1, 0.6]);
     const c = dim.map(v => v / 2), r = Math.hypot(...dim) * 0.62, le = c.map((v, i) => v + L[i] * r * 2), lvp = m4(ortho(2 * r, 2 * r, r * 0.5, r * 3.5), lookAt(le, c, Math.abs(L[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0]));
     const ub = new Float32Array(96); ub.set(cam.vp, 0); ub.set(cam.inv, 16); ub.set(lvp, 32); ub.set([...cam.eye, 1], 48); ub.set([...L, look.sun ?? 1.25], 52); ub.set(look.cut ? [...look.cut.n, look.cut.w] : [0, 0, 0, 0], 56); ub.set([...dim, st.dx], 60); ub.set([F, look.min, look.max, look.slice?.opacity ?? 1], 64); ub.set([look.volume || 0, look.streak || 2, this.frame++, look.cut ? 1 : 0], 68); ub.set([w, h, look.ambient ?? 0.55, a.flow ? 1 : 0], 72);
-    const bg = (look.bg || [16, 19, 27]).map(toLin); ub.set([...bg, 1], 76); ub.set([0, dim[0], 0, dim[2]], 80); ub.set([look.slice?.axis ?? 0, look.slice?.at ?? 0, look.gridStep || 1, look.floor || 0], 84); d.queue.writeBuffer(a.ub, 0, ub);
+    const bg = (look.bg || [16, 19, 27]).map(toLin); ub.set([...bg, 1], 76); ub.set([look.still || 0, 0, 0, 0], 80); ub.set([look.slice?.axis ?? 0, look.slice?.at ?? 0, look.gridStep || 1, look.floor || 0], 84); d.queue.writeBuffer(a.ub, 0, ub);
     const enc = d.createCommandEncoder();
     if (a.flow) {
       const f = a.flow, g = f.grid, b = new ArrayBuffer(48), u = new Uint32Array(b), v = new Float32Array(b); u[0] = g.nx; u[1] = g.ny; u[2] = g.nz; u[3] = 0; v[4] = f.velScale; v[5] = f.T0; v[6] = 1.2 * f.velScale * f.velScale / 3; v[7] = look.pressureMix ?? 0.15; v[8] = look.uRef || 1; d.queue.writeBuffer(a.pk, 0, b);
@@ -386,9 +407,10 @@ export class Renderer {
     for (const q of st.ranges) { if (q.glass || !shown(q)) continue; p.setPipeline(q.kind === 'floor' ? this.pFloor : this.pMesh); p.drawIndexed(q.count, 1, q.start); }
     if (look.slice && a.flow) { const s = look.slice, B = s.box || { lo: [0, 0, 0], hi: dim }, ax = s.axis, u = (ax + 1) % 3, v = (ax + 2) % 3, P = (i, j) => { const q = [0, 0, 0]; q[ax] = s.at; q[u] = i ? B.hi[u] : B.lo[u]; q[v] = j ? B.hi[v] : B.lo[v]; return q; }; d.queue.writeBuffer(a.sliceVB, 0, new Float32Array([...P(0, 0), ...P(1, 0), ...P(1, 1), ...P(0, 0), ...P(1, 1), ...P(0, 1)])); p.setPipeline(this.pSlice); p.setVertexBuffer(0, a.sliceVB); p.draw(6); p.setVertexBuffer(0, st.vb); }
     for (const q of st.ranges) { if (!q.glass || !shown(q)) continue; p.setPipeline(this.pGlass); p.drawIndexed(q.count, 1, q.start); }
-    if (a.n && look.streak) { d.queue.writeBuffer(a.sb, 0, new Float32Array([a.head, look.streakSpeed || 1, look.streakAlpha ?? 0.9, 0])); p.setPipeline(this.pStreak); p.setBindGroup(1, a.streakBG); p.draw(6, a.n * (TRAIL - 1)); }
+    const inside = !!(look.volume && a.flow); if (a.n && look.streak) d.queue.writeBuffer(a.sb, 0, new Float32Array([a.head, look.streakSpeed || 1, look.streakAlpha ?? 0.9, look.streakTint || 0, look.streakDepth || 0, 0, 0, 0]));
+    if (a.n && look.streak && !inside) { p.setPipeline(this.pStreak); p.setBindGroup(1, a.streakBG); p.draw(6, a.n * (TRAIL - 1)); }
     p.end();
-    if (look.volume && a.flow) { const q = enc.beginRenderPass({ colorAttachments: [{ view: t.out.createView(), loadOp: 'load', storeOp: 'store' }] }); q.setPipeline(this.pVol); q.setBindGroup(0, bg0); q.setBindGroup(1, t.zBG); q.draw(3); q.end(); }
+    if (inside) { const q = enc.beginRenderPass({ colorAttachments: [{ view: t.out.createView(), loadOp: 'load', storeOp: 'store' }] }); q.setPipeline(this.pVol); q.setBindGroup(0, bg0); q.setBindGroup(1, t.zBG); q.draw(3); if (a.n && look.streak) { q.setPipeline(this.pStreakIn); q.setBindGroup(1, a.streakBG); q.setBindGroup(2, t.zBG); q.draw(6, a.n * (TRAIL - 1)); } q.end(); }
     const rb = t.pool.pop() || d.createBuffer({ size: t.row * h, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); enc.copyTextureToBuffer({ texture: t.out }, { buffer: rb, bytesPerRow: t.row }, [w, h]); d.queue.submit([enc.finish()]);
     await rb.mapAsync(GPUMapMode.READ); const src = new Uint8Array(rb.getMappedRange()), out = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) out.set(src.subarray(y * t.row, y * t.row + w * 4), y * w * 4); for (let i = 3; i < out.length; i += 4) out[i] = 255; rb.unmap(); t.pool.push(rb); return out;
   }
