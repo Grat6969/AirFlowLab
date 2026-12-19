@@ -17,6 +17,7 @@ from .paths import config_dir
 from .scenario import normalize, presets
 from .server import Server, hello
 from .store import Store, summary
+from .studio import Studio
 from .updater import Updater
 from .window import open_window
 
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 PREFERRED_PORT = 47815
 PAGE_TIMEOUT = 8.0  # seconds without a poll before the window counts as closed
 IDLE_EXIT = 240.0  # quit this long after the window closes, when no job waits
+JOB_FIELDS = {"room": ("id", "scenario", "seconds", "average", "label", "quality"), "studio": ("id", "scene", "detail", "format", "label")}
 
 
 def setup_logging() -> None:
@@ -53,10 +55,12 @@ def read_server_info() -> Optional[dict]:
 class AppContext:
     def __init__(self) -> None:
         self.store = Store()
+        self.studio = Studio()
         self.updater = Updater()
         self.jobs: Dict[str, dict] = {}
         self.lock = threading.Lock()
         self.last_page = 0.0
+        self.last_seen = {"room": 0.0, "studio": 0.0}
         self.last_activity = time.time()
         self.started = time.time()
         self.server: Optional[Server] = None
@@ -84,22 +88,25 @@ class AppContext:
         saved = self.store.save_scenario(s)
         return {"scenario": saved, "scenarioRev": self._scenario_rev()}
 
-    def poll(self) -> dict:
+    def poll(self, page: str = "room") -> dict:
         """The window asks every second: is there a job, did the room change?"""
-        self.last_page = time.time()
+        page = "studio" if page == "studio" else "room"
+        self.last_page = self.last_seen[page] = time.time()
         job = None
         with self.lock:
             for j in self.jobs.values():
-                if j["status"] == "queued":
+                if j["status"] == "queued" and j["page"] == page:
                     j["status"] = "running"
                     j["started"] = time.time()
-                    job = {k: j[k] for k in ("id", "scenario", "seconds", "average", "label", "quality")}
+                    job = {k: j.get(k) for k in JOB_FIELDS[page]}
                     break
         return {"job": job, "scenarioRev": self._scenario_rev()}
 
     # -- jobs from Claude --
     def queue_job(self, body: dict) -> dict:
         self.last_activity = time.time()
+        if body.get("scene") is not None:
+            return self._queue_clip(body)
         scen = body.get("scenario")
         problems = []
         if scen is None:
@@ -115,13 +122,34 @@ class AppContext:
         jid = "j" + str(int(time.time() * 1000)) + os.urandom(2).hex()
         with self.lock:
             self.jobs[jid] = {
-                "id": jid, "status": "queued", "scenario": scen, "seconds": seconds, "average": min(average, seconds),
+                "id": jid, "page": "room", "status": "queued", "scenario": scen, "seconds": seconds, "average": min(average, seconds),
                 "label": str(body.get("label") or scen.get("name") or "Run")[:80], "quality": quality,
                 "created": time.time(), "progress": 0.0, "message": "Waiting for the app window", "problems": problems,
             }
-        if time.time() - self.last_page > PAGE_TIMEOUT:
+        if time.time() - self.last_seen["room"] > PAGE_TIMEOUT:
             self.open_window()
         return {"id": jid, "status": "queued", "problems": problems}
+
+    def _queue_clip(self, body: dict) -> dict:
+        """A Clip Studio video for the studio window to make."""
+        scene = body["scene"]
+        if not isinstance(scene, dict):
+            raise ValueError("scene must be an object")
+        detail, shape = body.get("detail"), body.get("format")
+        if detail not in (None, "draft", "good", "best", "max"):
+            raise ValueError("detail must be draft, good, best or max")
+        if shape not in (None, "vertical", "portrait", "square", "wide"):
+            raise ValueError("format must be vertical, portrait, square or wide")
+        jid = "j" + str(int(time.time() * 1000)) + os.urandom(2).hex()
+        with self.lock:
+            self.jobs[jid] = {
+                "id": jid, "page": "studio", "status": "queued", "scene": scene, "detail": detail, "format": shape,
+                "label": str(scene.get("title") or "Clip")[:80], "created": time.time(), "progress": 0.0,
+                "message": "Waiting for the Clip Studio window", "problems": [],
+            }
+        if time.time() - self.last_seen["studio"] > PAGE_TIMEOUT:
+            self.open_window("studio")
+        return {"id": jid, "status": "queued", "problems": []}
 
     def job_status(self, jid: str) -> dict:
         self.last_activity = time.time()
@@ -129,9 +157,10 @@ class AppContext:
             j = self.jobs.get(jid)
             if not j:
                 raise KeyError(f"no job {jid}")
-            out = {k: j.get(k) for k in ("id", "status", "progress", "message", "label", "error", "problems", "result_id")}
-        if out["status"] == "queued" and time.time() - self.last_page > PAGE_TIMEOUT and time.time() - self._window_opened_at > 30:
-            self.open_window()
+            out = {k: j.get(k) for k in ("id", "status", "progress", "message", "label", "error", "problems", "result_id", "clip")}
+            page = j["page"]
+        if out["status"] == "queued" and time.time() - self.last_seen[page] > PAGE_TIMEOUT and time.time() - self._window_opened_at > 30:
+            self.open_window("studio" if page == "studio" else "")
         if out.get("result_id"):
             out["result"] = self.store.result(out["result_id"])
         return out
@@ -141,6 +170,7 @@ class AppContext:
         with self.lock:
             j = self.jobs.get(jid)
             if j:
+                self.last_seen[j["page"]] = self.last_page
                 j["progress"] = float(body.get("progress") or 0)
                 j["message"] = str(body.get("message") or "")[:200]
         return {"ok": bool(j)}
@@ -155,7 +185,8 @@ class AppContext:
         with self.lock:
             j = self.jobs.get(jid)
             if j:
-                j["status"] = "done" if rid else "error"
+                j["clip"] = body.get("clip") if isinstance(body.get("clip"), dict) else None
+                j["status"] = "done" if rid or j["clip"] else "error"
                 j["error"] = body.get("error")
                 j["result_id"] = rid
                 j["progress"] = 1.0
@@ -166,10 +197,10 @@ class AppContext:
             return any(j["status"] in ("queued", "running") for j in self.jobs.values())
 
     # -- window / lifecycle --
-    def open_window(self) -> None:
+    def open_window(self, page: str = "") -> None:
         if self.server:
             self._window_opened_at = time.time()
-            how = open_window(self.server.url)
+            how = open_window(self.server.url + page)
             log.info("Opened the window (%s)", how)
 
     def apply_update(self) -> dict:

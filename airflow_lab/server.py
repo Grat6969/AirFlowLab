@@ -30,13 +30,21 @@ MAX_BODY = 32 * 1024 * 1024
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json; charset=utf-8",
-    ".md": "text/markdown; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".jpg": "image/jpeg",
+    ".txt": "text/plain; charset=utf-8",
 }
 
 
 class Raw:
     def __init__(self, body: bytes, ctype: str, headers: Optional[dict] = None) -> None:
         self.body, self.ctype, self.headers = body, ctype, headers or {}
+
+
+class FileOut:
+    """A route's answer that is a file on disk, sent in pieces."""
+
+    def __init__(self, path, ctype: str) -> None:
+        self.path, self.ctype = path, ctype
 
 
 class HttpError(Exception):
@@ -53,6 +61,7 @@ class Server:
         self.ctx = ctx
         self.token = secrets.token_urlsafe(24)
         self.routes: List[Route] = []
+        self.raw: set = set()  # routes that read their own (large, binary) body
         self._add_routes()
         handler = self._handler_class()
         try:
@@ -74,9 +83,11 @@ class Server:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def route(self, method: str, pattern: str):
+    def route(self, method: str, pattern: str, raw: bool = False):
         def register(fn):
             self.routes.append((method, re.compile(f"^{pattern}$"), fn))
+            if raw:
+                self.raw.add(fn)
             return fn
         return register
 
@@ -90,7 +101,7 @@ class Server:
 
         @r("GET", "/api/poll")
         def poll(req, m, q, body):
-            return ctx.poll()
+            return ctx.poll((q.get("page") or ["room"])[0])
 
         @r("POST", "/api/scenario")
         def save_scenario(req, m, q, body):
@@ -163,10 +174,60 @@ class Server:
         def update_apply(req, m, q, body):
             return ctx.apply_update()
 
+        self._add_studio_routes()
+
         @r("POST", "/api/log")
         def page_log(req, m, q, body):
             log.warning("page: %s", str((body or {}).get("message"))[:2000])
             return {"ok": True}
+
+    def _add_studio_routes(self) -> None:
+        studio, r = self.ctx.studio, self.route
+
+        def arg(q, name):
+            return (q.get(name) or [""])[0]
+
+        def size(req) -> int:
+            try:
+                return int(req.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise HttpError(400, "bad Content-Length") from None
+
+        r("GET", "/api/studio/state")(lambda req, m, q, body: studio.state())
+        r("POST", "/api/studio/settings")(lambda req, m, q, body: studio.save_settings(body))
+        r("POST", "/api/studio/clip")(lambda req, m, q, body: studio.save_clip(body))
+        r("GET", r"/api/studio/clip/([A-Za-z0-9_-]+)")(lambda req, m, q, body: studio.clip(m.group(1)))
+
+        @r("POST", "/api/studio/clip/delete")
+        def delete_clip(req, m, q, body):
+            studio.delete_clip(str((body or {}).get("id") or ""))
+            return {"ok": True}
+
+        @r("POST", "/api/studio/model", raw=True)
+        def new_model(req, m, q, body):
+            return studio.save_model(arg(q, "name"), arg(q, "file"), arg(q, "size"), arg(q, "up"), req.rfile, size(req))
+
+        @r("GET", r"/api/studio/model/([^/]+)")
+        def model(req, m, q, body):
+            return Raw(studio.model_bytes(m.group(1)), "application/octet-stream")
+
+        vid = r"/api/studio/video/([A-Za-z0-9_-]+)"
+        r("POST", "/api/studio/video/new")(lambda req, m, q, body: studio.new_video(body))
+        r("GET", vid)(lambda req, m, q, body: studio.video(m.group(1)))
+        r("POST", vid + "/words")(lambda req, m, q, body: studio.words(m.group(1), body))
+        r("POST", vid + "/reveal")(lambda req, m, q, body: studio.reveal(m.group(1)))
+        r("POST", vid + "/share")(lambda req, m, q, body: studio.share(m.group(1)))
+        r("POST", vid + "/delete")(lambda req, m, q, body: studio.delete_video(m.group(1)))
+
+        @r("POST", vid + "/file", raw=True)
+        def put_file(req, m, q, body):
+            return studio.put_file(m.group(1), arg(q, "kind"), req.rfile, size(req))
+
+        @r("GET", vid + "/media")
+        def media(req, m, q, body):
+            from .studio import KINDS
+
+            return FileOut(studio.media(m.group(1), arg(q, "kind")), KINDS.get(arg(q, "kind"), ""))
 
     def _handler_class(self):
         server = self
@@ -257,16 +318,21 @@ class Server:
                     raise HttpError(400, "bad JSON") from None
 
             def _api(self, method: str, path: str, query: dict) -> None:
-                body = self._read_json() if method == "POST" else None
                 for route_method, pattern, fn in server.routes:
                     m = pattern.match(path)
                     if m and route_method == method:
+                        raw = fn in server.raw
+                        body = self._read_json() if method == "POST" and not raw else None
                         try:
                             result = fn(self, m, query, body)
                         except KeyError as exc:
                             raise HttpError(404, str(exc).strip("'\"")) from None
                         except ValueError as exc:
                             raise HttpError(400, str(exc)) from None
+                        if isinstance(result, FileOut):
+                            from .studio import send_file
+
+                            return send_file(self, result.path, result.ctype)
                         if isinstance(result, Raw):
                             return self._send(200, result.body, result.ctype, result.headers)
                         return self._json(200, result)
@@ -274,14 +340,14 @@ class Server:
 
             def _static(self, path: str) -> None:
                 wd = web_dir()
-                if path in ("/", "/index.html"):
-                    html = (wd / "index.html").read_text(encoding="utf-8")
+                if path in ("/", "/index.html", "/studio"):
+                    html = (wd / ("studio.html" if path == "/studio" else "index.html")).read_text(encoding="utf-8")
                     html = html.replace("{{TOKEN}}", server.token).replace("{{VERSION}}", __version__)
                     return self._send(200, html.encode(), "text/html; charset=utf-8", {
                         "Cache-Control": "no-store",
                         "Content-Security-Policy": (
                             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-                            "script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+                            "script-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'"
                         ),
                     })
                 if not path.startswith("/static/"):

@@ -1,0 +1,8 @@
+cube N=16 CS=0.16 cells 1.40M Cd=0.931 blockage 2.8% corrected 0.882  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.081 130s
+sphere N=16 CS=0.16 cells 1.40M Cd=0.232 blockage 2.3% corrected 0.222  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.466 126s
+plate N=16 CS=0.16 cells 1.40M Cd=1.059 blockage 2.8% corrected 1.004  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.020 307s
+ahmed 25 N=16 cells 1.51M front 0.1135 (true .1120) Cd=0.645 corrected 0.606 [front 0.466 middle -0.002 rear 0.181; measured .02 .05 .23] Cl=0.386  measured Cd: 0deg .250, 12.5deg .230, 25deg .285, 30deg .378, 35deg .260  258s
+cube N=16 CS=0.16 cells 1.40M Cd=1.073 blockage 2.8% corrected 1.017  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.096 133s
+sphere N=16 CS=0.16 cells 1.40M Cd=0.232 blockage 2.3% corrected 0.222  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.466 128s
+plate N=16 CS=0.16 cells 1.40M Cd=1.059 blockage 2.8% corrected 1.004  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.020 121s
+ahmed 25 N=16 cells 1.51M front 0.1135 (true .1120) Cd=0.717 corrected 0.675 [front 0.550 middle -0.004 rear 0.171; measured .02 .05 .23] Cl=0.376  measured Cd: 0deg .250, 12.5deg .230, 25deg .285, 30deg .378, 35deg .260  127s

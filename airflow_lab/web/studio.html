@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirflowLab Clip Studio</title>
+<link rel="icon" href="/static/img/icon.svg">
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/studio.css">
+<meta name="app-token" content="{{TOKEN}}">
+<meta name="app-version" content="{{VERSION}}">
+</head>
+<body class="studio">
+<header class="top">
+  <div class="brand"><img src="/static/img/icon.svg" alt=""><span>AirflowLab</span></div>
+  <nav class="seg where"><a href="/">My room</a><a class="on" href="/studio">Clip Studio</a></nav>
+  <input id="clipName" class="room-name" type="text" spellcheck="false" placeholder="Clip name" title="Name of this clip">
+  <div class="sim-controls">
+    <button id="btnUndo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="btnSave" title="Keep this clip under My clips">Save clip</button>
+    <button id="btnPart2" title="Copy this clip as a follow-up">Duplicate as Part 2</button>
+  </div>
+  <div id="gpuInfo" class="sim-stats"></div>
+</header>
+
+<main class="studio-layout">
+  <aside class="left">
+    <nav class="tabs" id="tabs">
+      <button data-tab="ideas" class="on">Ideas</button>
+      <button data-tab="build">Build</button>
+      <button data-tab="claude">Claude</button>
+      <button data-tab="help">Help</button>
+    </nav>
+    <section class="tab on" id="tab-ideas"></section>
+    <section class="tab" id="tab-build"></section>
+    <section class="tab" id="tab-claude"></section>
+    <section class="tab" id="tab-help"></section>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-bar">
+      <label>Shape <select id="format"></select></label>
+      <label>Detail <select id="detail"></select></label>
+      <label>Frames <select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+      <label class="chk" title="Shade the parts of the picture TikTok, Reels and Shorts put buttons and captions on"><input type="checkbox" id="chkSafe"> App buttons</label>
+      <label class="chk" title="Show the set the way the solver sees it: as blocks"><input type="checkbox" id="chkBlocks"> Blocks</label>
+    </div>
+    <div class="screen"><canvas id="view" width="540" height="960"></canvas><video id="player" controls loop playsinline hidden></video><div id="overlay" class="overlay" hidden></div></div>
+    <div class="run-bar">
+      <button id="btnDraft" title="Quick look at low detail, plays back when done">Draft preview</button>
+      <button id="btnMake" class="primary big">Make the video</button>
+      <button id="btnQueue" title="Add to the list and make them all in one go">Add to queue</button>
+      <button id="btnCheck" title="Run it at two detail levels and compare the numbers">Double-check the numbers</button>
+      <button id="btnStop" class="stop" hidden>Stop</button>
+    </div>
+    <div class="progress" hidden><div></div></div>
+    <div id="status" class="status"></div>
+    <div id="warnings" class="clip-warnings"></div>
+  </section>
+
+  <aside class="right">
+    <nav class="tabs" id="rtabs">
+      <button data-rtab="things" class="on">Things</button>
+      <button data-rtab="videos">Videos <span id="nVideos"></span></button>
+    </nav>
+    <section class="tab on" id="rtab-things">
+      <div id="sideTabs" class="side-tabs"></div>
+      <canvas id="plan"></canvas>
+      <div class="plan-hint">Drag things to move them, pull the yellow dot to turn. Orange line: where the picture is cut.</div>
+      <div class="add-row"><select id="addThing"></select><button id="btnAdd" class="primary">Add</button><button id="btnModel" title="STL, OBJ, PLY or GLB file, such as a phone scan">3D model...</button><input type="file" id="modelFile" accept=".stl,.obj,.ply,.glb" hidden></div>
+      <ul id="thingList" class="thing-list"></ul>
+      <div id="inspector" class="inspector"></div>
+    </section>
+    <section class="tab" id="rtab-videos"></section>
+  </aside>
+</main>
+<div id="dialog" class="dialog" hidden><div class="box"></div></div>
+<div class="fatal" id="fatal"><div></div></div>
+<script type="module" src="/static/js/studio/app.js"></script>
+</body>
+</html>

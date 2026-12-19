@@ -1,0 +1,2 @@
+cube N=16 CS=0.16 cells 1.40M Cd=1.058 blockage 2.8% corrected 1.003  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.110 111s
+sphere N=16 CS=0.16 cells 1.40M Cd=1.030 blockage 2.3% corrected 0.986  (measured: cube 1.05, sphere 0.47, plate 1.17)  side 0.245 291s

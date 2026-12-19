@@ -22,6 +22,8 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); bo
 .top { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; letter-spacing: .2px; }
 .brand img { width: 24px; height: 24px; }
+.where a { padding: 5px 12px; color: var(--dim); text-decoration: none; }
+.where a.on { background: #1f4f86; color: var(--text); }
 .room-name { width: 220px; background: transparent !important; border-color: transparent !important; font-size: 14px; }
 .room-name:hover { border-color: var(--line) !important; }
 .sim-controls { display: flex; gap: 6px; align-items: center; }

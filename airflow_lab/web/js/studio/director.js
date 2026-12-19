@@ -1,0 +1,120 @@
+// Runs a clip: builds every side, moves the air in step with the video, reads the
+// numbers, and draws frames. The app's preview, the video export and the test rig
+// all go through here, so what you preview is what gets saved.
+
+import { Flow, AIR, MAT } from './flow.js';
+import { buildSide, sharedDomain, DETAIL, FLOORS } from './scene.js';
+import { Stage, frameCamera, fitFor, SCALES } from './render.js';
+import { compose, layout, THEMES, showValue, SAY, toUnit } from './frame.js';
+import { THINGS, plainName } from './things.js';
+
+// The set as the solver has it: every solid cell of a thing as a block, leaves green,
+// heated air orange, cooled air blue, fans white. For checking a set before a long run.
+export function blockSurfaces(b) {
+  const { nx, ny, nz, dx, cells, mats } = b.grid, sz = nx * ny, P = [], N = [], C = [], I = [], own = new Uint8Array(nx * ny * nz), pal = [[79, 125, 190], [214, 108, 78], [226, 176, 74], [106, 168, 110], [150, 112, 190], [196, 120, 150], [98, 170, 180], [170, 160, 140]]; const kinds = [[110, 205, 110], [255, 140, 40], [70, 150, 255], [240, 240, 250]];
+  for (let c = 0; c < own.length; c++) { if (b.solidOf[c]) { own[c] = 1 + ((b.solidOf[c] - 1) % pal.length); continue; } if ((cells[c] >>> 18) & 3) continue; const m = ((cells[c] >>> 21) & 1023) * MAT; if (!m) continue; const a = mats; own[c] = a[m + 5] > 0 ? 101 : a[m + 6] > 0 || (a[m + 9] > 0 && a[m + 8] > b.side.place.air + 1) ? 102 : a[m + 6] < 0 || (a[m + 9] > 0 && a[m + 8] < b.side.place.air - 1) ? 103 : a[m + 4] > 0 ? 104 : 0; }
+  const D = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const o = own[i + nx * j + sz * k]; if (!o) continue; const q = o > 100 ? kinds[o - 101] : pal[o - 1], x = (i - 0.5) * dx, y = (j - 0.5) * dx, z = (k - 0.5) * dx, h = 0.48 * dx; for (const d of D) { const m = own[i + d[0] + nx * (j + d[1]) + sz * (k + d[2])]; if (m && (m > 100) === (o > 100)) continue; const n = P.length / 3, u = [d[1], d[2], d[0]], w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + h * (d[0] + s * u[0] + t * w[0]), y + h * (d[1] + s * u[1] + t * w[1]), z + h * (d[2] + s * u[2] + t * w[2])); N.push(...d); C.push(...q, o > 101 ? 3 : 0); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
+  const mesh = { pos: new Float32Array(P), nrm: new Float32Array(N), col: new Uint8Array(C), idx: new Uint32Array(I), parts: [{ start: 0, count: I.length, role: 'solid', thin: Infinity }] }; return I.length ? [{ mesh, kind: 'thing' }] : [];
+}
+
+const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Seconds of hidden run-in before a wind clip starts, so the wake is there from frame one.
+function warmUp(scene, b) { if (scene.time.warm !== null) return scene.time.warm; return b.windy ? 1.5 * b.dims[0] / scene.place.wind : 0; }
+
+export class Director {
+  // env: { makeCanvas(w, h), toDrawable(pixels, w, h) }; FlowType lets tests swap in the CPU twin
+  constructor(gpu, renderer, env, { FlowType = Flow, models = {} } = {}) { this.gpu = gpu; this.R = renderer; this.env = env; this.FlowType = FlowType; this.models = models; this.sides = []; this.batchMs = 22; }
+
+  // scene must come from checkScene. opts: { format, fps, cells, scale (1 = full size), handle, sim (false: just the set) }
+  async load(scene, { format = 'vertical', fps = 30, cells = null, scale = 1, handle = '', sim = true, safe = false, blocks = false } = {}) {
+    this.unload(); this.scene = scene; this.fps = fps; this.handle = handle; this.safe = safe; this.scale = scale; this.format = format;
+    const shared = sharedDomain(scene, this.models); let want = cells || DETAIL[scene.detail].cells; want = Math.min(want, this.gpu.maxCells * 0.96);
+    for (let k = 0; k < scene.sides.length; k++) {
+      const b = buildSide(scene, k, { models: this.models, cells: want, ...(shared || {}) }); const s = { b, value: null, sum: 0, n: 0, hist: [], warm: warmUp(scene, b) };
+      if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts); s.probes = b.probes.map(p => ({ ...p, read: p.list.length ? s.flow.makeProbe(Uint32Array.from(p.list)) : null })); }
+      s.stage = new Stage(this.gpu, blocks ? [...b.surfaces.filter(q => q.kind !== 'thing'), ...blockSurfaces(b)] : b.surfaces, b.dims, b.dx); this.sides.push(s); await new Promise(r => setTimeout(r));
+    }
+    this.look(); this.frames = Math.round(scene.time.clip * fps); this.hold = Math.round(scene.time.hold * fps); this.total = this.frames + this.hold; this.k = -1; this.t = 0; this.done = false; return this.sides.flatMap((s, i) => s.b.warnings.map(w => (this.sides.length > 1 ? `${scene.sides[i].label || 'Side ' + 'ABCD'[i]}: ${w}` : w)));
+  }
+  unload() { for (const s of this.sides) { s.draw?.destroy(); s.flow?.destroy(); } this.sides = []; }
+
+  // what to show, from the scene's settings or worked out from the set
+  look() {
+    const sc = this.scene, sh = sc.show, b0 = this.sides[0].b, room = sc.place.type === 'room', pr = sh.what === 'pressure'; const axis = { x: 0, y: 1, z: 2 }[sh.slice ? sh.slice.axis : 'z'];
+    const main = b0.bodies[0] || null, mid = (b) => { if (sh.slice && sh.slice.at !== null) return sh.slice.at + b.off[axis]; const m = b.mark || (main ? b.placed.find(p => p.id === main.t.id)?.box : null); if (Array.isArray(m)) return m[axis]; if (m) return (m.lo[axis] + m.hi[axis]) / 2; return (b.roomBox.lo[axis] + b.roomBox.hi[axis]) / 2; };
+    this.range = sh.range || this.guessRange(); const flat = sh.look === 'slice', top = axis === 1; const cam = { az: sh.camera.az ?? (top ? 0 : axis === 0 ? (flat ? 90 : 62) : flat ? 0 : room ? -20 : -24), el: sh.camera.el ?? (top ? (flat ? 90 : 62) : flat ? 0 : room ? 17 : 14), lens: flat && sh.camera.lens === 'normal' ? 'flat' : sh.camera.lens, zoom: sh.camera.zoom }; this.cam = cam;
+    // what the camera has to fit: the room, or the things plus some air around them
+    const fitBox = (b) => { if (room) return { lo: b.roomBox.lo.map((v, a) => v - (b.holes.length ? 0.12 : 0)), hi: b.roomBox.hi }; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const s of this.sides) for (const p of s.b.placed) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.box.lo[a]); hi[a] = Math.max(hi[a], p.box.hi[a]); } if (lo[0] > hi[0]) return { lo: [0, 0, 0], hi: b.dims }; const s = Math.max(...hi.map((v, a) => v - lo[a])); if (b.windy) { lo[0] -= 0.12 * s; hi[0] += 0.5 * s; hi[1] += 0.18 * s; if (b.tunnel && sc.place.type === 'tunnel') lo[1] -= 0.12 * s; } else { lo[0] -= 0.22 * s; hi[0] += 0.22 * s; hi[1] += 0.75 * s; } for (let a = 0; a < 3; a++) { lo[a] = Math.max(lo[a], 0); hi[a] = Math.min(hi[a], b.dims[a]); } return { lo, hi }; };
+    this.fit = this.sides.map(s => fitBox(s.b)); const box = this.fit[0], probe = frameCamera(box, 1000, 1000, { ...cam, zoom: 1 }); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let c = 0; c < 8; c++) { const q = probe.project([c & 1 ? box.hi[0] : box.lo[0], c & 2 ? box.hi[1] : box.lo[1], c & 4 ? box.hi[2] : box.lo[2]]); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+    this.L = layout(this.format, this.sides.length, clamp((x1 - x0) / Math.max(1, y1 - y0), 0.3, 4), sh.layout, !!(sc.title || sc.question));
+    for (let i = 0; i < this.sides.length; i++) {
+      const s = this.sides[i], b = s.b, at = clamp(mid(b), 0.6 * b.dx, b.dims[axis] - 0.6 * b.dx), smoke = sh.look === 'smoke'; s.sliceAt = at; s.axis = axis; const region = room ? { lo: b.holes.length ? [0, 0, 0] : [...b.roomBox.lo], hi: b.holes.length ? [...b.dims] : [...b.roomBox.hi] } : { lo: [0, 0, 0], hi: [...b.dims] }; if (!room && !b.windy) { const f = this.fit[i], sp = 0.35 * Math.max(...f.hi.map((v, a) => v - f.lo[a])); for (let a = 0; a < 3; a++) { region.lo[a] = Math.max(0, f.lo[a] - sp * (a === 0 ? 1.2 : 0.6)); region.hi[a] = Math.min(b.dims[a], f.hi[a] + sp * (a === 0 ? 1.4 : 0.6)); } } s.region = region;
+      const onSlice = sh.slice !== false && !smoke; s.draw?.destroy?.(); const n = sh.streaks && s.flow ? (onSlice ? 620 : 900) : 0; const sb = { lo: [...region.lo], hi: [...region.hi] }; if (onSlice) { sb.lo[axis] = Math.max(0, at - 3 * b.dx); sb.hi[axis] = Math.min(b.dims[axis], at + 3 * b.dx); }
+      s.draw = this.R.attach(s.stage, s.flow, { streaks: n, axis: onSlice ? axis : -1, plane: at + (onSlice ? this.towardCamera(axis) * 0.25 * b.dx : 0), box: sb, pressure: pr, life: 60 }); s.onSlice = onSlice; s.zoomTo = null;
+    }
+  }
+  towardCamera(axis) { const c = frameCamera(this.fit[0], 100, 100, this.cam).dir[axis]; return c >= 0 ? 1 : -1; }
+  // change the look without rebuilding the air (camera, colours, slice, theme, text)
+  relook(scene) { this.scene = { ...this.scene, title: scene.title, question: scene.question, show: scene.show, units: scene.units, theme: scene.theme, note: scene.note, comment: scene.comment, beats: scene.beats, result: scene.result, measure: { ...this.scene.measure, say: scene.measure.say, best: scene.measure.best }, sides: this.scene.sides.map((s, i) => ({ ...s, label: scene.sides[i]?.label ?? s.label })) }; for (const s of this.sides) { const st = s.stage, d = s.draw; if (d) { const keep = st.destroy; st.destroy = () => {}; d.destroy(); st.destroy = keep; s.draw = null; } } this.look(); }
+
+  guessRange() {
+    const sc = this.scene, T0 = sc.place.air, b = this.sides.map(s => s.b); if (sc.show.what === 'speed') { if (sc.place.wind > 0 && sc.place.type !== 'room') return [0, sc.place.wind * 1.35]; return [0, clamp(Math.max(...b.map(q => q.opts.uChar)) * 0.4, 0.3, 4)]; }
+    if (sc.show.what === 'pressure') return [-1, 1]; if (sc.show.what === 'smoke') return [0, 0.3];
+    let up = 0, dn = 0; const H = sc.place.size?.[1] || 3; for (const q of b) { for (const t of q.side.things) { const T = THINGS[t.what]; for (const e of T?.air ? T.air(t.opts, T) : []) { if (e.watts > 0) up = Math.max(up, clamp(25 * Math.pow(e.watts / 1000, 2 / 3) * Math.pow(0.35 * H + 0.2, -5 / 3), 1.5, 45)); if (e.watts < 0) dn = Math.max(dn, e.push ? 8 : 5); if (e.hold !== undefined) (e.hold > T0 ? (up = Math.max(up, (e.hold - T0) * 0.6)) : (dn = Math.max(dn, (T0 - e.hold) * 0.6))); } for (const e of T?.start ? T.start(t.opts) : []) (e.temp > T0 ? (up = Math.max(up, (e.temp - T0) * 0.8)) : (dn = Math.max(dn, (T0 - e.temp) * 0.5))); if (t.heat?.temp !== undefined) (t.heat.temp > T0 ? (up = Math.max(up, (t.heat.temp - T0) * 0.3)) : (dn = Math.max(dn, (T0 - t.heat.temp) * 0.3))); if (t.heat?.watts) up = Math.max(up, clamp(25 * Math.pow(t.heat.watts * (1 - t.heat.radiant) / 1000, 2 / 3) * 0.8, 1, 20)); } const p = q.side.place; if (p.openings.length && p.type === 'room') (p.outside > T0 ? (up = Math.max(up, p.outside - T0)) : (dn = Math.max(dn, T0 - p.outside))); if (p.walls !== 'insulated') (p.walls > T0 ? (up = Math.max(up, (p.walls - T0) * 0.5)) : (dn = Math.max(dn, (T0 - p.walls) * 0.5))); }
+    if (up + dn < 1) up = 2; return [T0 - dn, T0 + up];
+  }
+  legend() {
+    const sc = this.scene, w = sc.show.what, u = sc.units, r = this.range, T = (v) => Math.round(toUnit.temp(v, u)) + (u === 'us' ? '°F' : '°C'), V = (v) => { const q = toUnit.speed(v, u); return (q < 9.95 ? +q.toFixed(1) : Math.round(q)) + (u === 'us' ? ' mph' : ' km/h'); }; const scale = SCALES[sc.show.scale] ? sc.show.scale : 'heat';
+    if (w === 'heat') return { scale, lo: T(r[0]), hi: T(r[1]), label: 'air temperature' }; if (w === 'speed') return { scale, lo: V(r[0]), hi: V(r[1]), label: 'air speed' }; if (w === 'smoke') return { scale, lo: 'clear', hi: 'thick', label: '' }; return { scale, lo: 'suction', hi: 'push', label: 'pressure on the surface' };
+  }
+
+  // run one side's air up to time t (seconds, counted from its own start)
+  async advance(s, t) {
+    const f = s.flow; if (!f) return; while (f.time < t - 0.5 * f.dt) { if (this.stop) return; if (f.time < 0.6 || s.b.air.changes) f.setMats(s.b.air.at(f.time)); const need = Math.ceil((t - f.time) / f.dt - 1e-6), m = Math.max(1, Math.min(need, s.batch || 4, f.time < 0.6 ? Math.ceil(0.05 / f.dt) : 1e9)); const t0 = performance.now(); f.step(m); await f.done(); const ms = performance.now() - t0; s.batch = clamp(Math.round(m * clamp(this.batchMs / Math.max(ms, 0.5), 0.5, 2)), 1, 800); s.since = (s.since || 0) + m; if (s.since >= 80) { s.since = 0; await f.balance(); } }
+  }
+  async measure(s, dtVideo) {
+    const M = this.scene.measure, sc = this.scene; if (!s.flow || M.what === 'none') return; let v = null;
+    if (['drag', 'dragcoef', 'lift'].includes(M.what)) { const [F] = await s.flow.forces(); if (F) { const g = s.b.grid, q = 0.5 * AIR.rho * sc.place.wind ** 2 * g.front; let x = M.what === 'lift' ? F[1] : F[0]; x /= 1 + 2 * g.blockage; if (M.what === 'dragcoef') x /= Math.max(q, 1e-9); s.sum += x; s.n++; v = s.sum / s.n; } }
+    else if (M.what === 'escaped') { const p = s.probes[0], t = await s.flow.totals(); if (p?.read && t.smoke > 1e-9) { const d = await p.read(); let a = 0; for (let k = 0; k < d.length; k += 8) a += d[k + 5]; v = clamp(1 - a / t.smoke, 0, 1); } else v = 0; }
+    else { const p = s.probes[0]; if (p?.read) { const d = await p.read(), c = M.what === 'speed' ? -1 : M.what === 'smoke' ? 5 : 4; let a = 0; for (let k = 0; k < d.length; k += 8) a += c < 0 ? Math.hypot(d[k], d[k + 1], d[k + 2]) : d[k + c]; a /= d.length / 8; const w = s.value === null || dtVideo === 0 ? 1 : 1 - Math.exp(-dtVideo / (M.what === 'roomtemp' ? 0.05 : 0.45)); v = s.value === null ? a : lerp(s.value, a, w); } }
+    if (v !== null) { s.value = v; s.hist.push([this.t, v]); }
+  }
+
+  // Bring everything to frame k and draw it into canvas context c (full format size times this.scale).
+  async frame(k, c) {
+    const sc = this.scene, run = sc.time.run, N = this.frames, tOf = (q) => run * clamp(q / N, 0, 1); if (k < this.k) { for (const s of this.sides) { s.flow?.reset(); s.value = null; s.sum = s.n = 0; s.hist = []; s.since = 0; } this.k = -1; }
+    if (this.k < 0) { for (const s of this.sides) { if (s.warm) { await this.advance(s, s.warm); } await this.measure(s, 0); if (s.draw.n) for (let q = 0; q < 14; q++) this.R.moveStreaks(s.draw, tOf(1) || 1e-3); } this.k = 0; }
+    while (this.k < Math.min(k, N)) { this.k++; const t = tOf(this.k), dt = t - this.t; this.t = t; for (const s of this.sides) { if (this.stop) return; await this.advance(s, s.warm + t); s.flow?.sync?.(); if (s.draw.n) this.R.moveStreaks(s.draw, dt); await this.measure(s, 1 / this.fps); } }
+    if (k === 0) this.t = 0; this.k = Math.max(this.k, k); await this.paint(k, c);
+  }
+  // Only the numbers, no pictures: for checking one detail level against another.
+  async numbers(onStep = null) { const N = this.frames, run = this.scene.time.run; for (const s of this.sides) { if (s.warm) await this.advance(s, s.warm); await this.measure(s, 0); } for (let k = 1; k <= N; k++) { const t = run * k / N; this.t = t; for (const s of this.sides) { if (this.stop) return null; await this.advance(s, s.warm + t); await this.measure(s, 1 / this.fps); } onStep?.(k, N); } return this.sides.map(s => s.value); }
+  swingAt(u) { const orb = this.scene.show.camera.orbit; return this.scene.show.look === 'slice' ? 0 : orb > 40 ? orb * (u - 0.5) : 0.5 * orb * Math.sin((u - 0.5) * Math.PI); } // u: 0 start of the video, 1 end
+  async paint(k, c) {
+    const sc = this.scene, N = this.frames, L = this.L, T = k / this.fps, total = this.total / this.fps, th = THEMES[sc.theme] || THEMES.night, sh = sc.show, images = [], marks = [], swing = this.swingAt(T / Math.max(total, 1e-3));
+    const room = sc.place.type === 'room', scale = SCALES[sh.scale] ? sh.scale : 'heat', T0 = sc.place.air;
+    for (let i = 0; i < this.sides.length; i++) {
+      const s = this.sides[i], p = L.panels[i], w = Math.max(16, Math.round(p.w * this.scale)), h = Math.max(16, Math.round(p.h * this.scale)), flat = sh.look === 'slice', cam = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + swing, fit: s.zoomTo ||= fitFor([0, 0.25, 0.5, 0.75, 1].map(u => frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + this.swingAt(u) }).raw), this.cam.zoom) }); s.flow?.sync?.();
+      const base = sh.what === 'heat' ? s.b.side.place.air : 0, lo = this.range[0] - base, hi = this.range[1] - base, tw = this.towardCamera(s.axis), nrm = [0, 0, 0]; nrm[s.axis] = tw; const cut = flat || sh.cut ? { n: nrm, w: s.sliceAt * tw + 0.02 * s.b.dx } : null; void T0;
+      const px = await this.R.draw(s.draw, { w, h, cam, field: sh.what, min: lo, max: hi, scale, slice: s.onSlice ? { axis: s.axis, at: s.sliceAt, opacity: flat ? 1 : sh.what === 'heat' || sh.what === 'smoke' ? 0.9 : 0.94, box: s.region } : null, volume: sh.look === 'smoke' ? (sh.what === 'smoke' ? 9 : 2.2) * 4 / Math.max(...s.b.roomBox.hi.map((v, a) => v - s.b.roomBox.lo[a])) * (room ? 1 : 1.6) : 0, streak: sh.streaks ? Math.max(1.3, (p.w > 700 ? 2.5 : 2) * this.scale) : 0, streakSpeed: sh.what === 'speed' ? this.range[1] * 0.5 : Math.max(0.12, s.b.windy ? sc.place.wind : s.b.opts.uChar * 0.3), cut, bg: th.scene, ambient: th.ambient, sun: th.sun, floor: FLOORS[sc.place.floor][1], gridStep: sc.units === 'us' ? 1.524 : 1, uRef: Math.max(sc.place.wind, 0.5), pressureMix: 0.12 });
+      images.push(this.env.toDrawable(px, w, h)); const m = s.b.mark ? cam.project(s.b.mark) : null; marks.push(m ? [m[0] / w, m[1] / h] : null);
+    }
+    const inResult = k >= N && this.hold > 0, vals = this.values(), win = inResult ? this.winner() : null; c.save(); c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    compose(c, this.env, L, sc, { images, T, t: Math.min(this.t, sc.time.run), run: sc.time.run, clip: sc.time.clip, values: vals, marks, legend: this.legend(), phase: inResult ? 'result' : 'run', R: (k - N) / this.fps, winner: win, result: inResult ? this.resultText() : '', handle: this.handle, safe: this.safe, note: sc.note || this.noteText() }); c.restore();
+  }
+  values() { const M = this.scene.measure, u = this.scene.units, v = this.sides.map(s => s.value); const real = v.filter(q => q !== null), fine = M.what.includes('temp') && real.length > 1 && Math.max(...real) - Math.min(...real) < 1.2; return this.sides.map((s) => (M.what === 'none' || s.value === null ? null : { text: showValue(M.what, s.value, u, fine), say: M.say || this.sayDefault() })); }
+  sayDefault() { const M = this.scene.measure, t = this.scene.things.find(q => q.id === M.at) || this.scene.sides.flatMap(s => s.add).find(q => q.id === M.at), n = t ? plainName(t.label || THINGS[t.what]?.label || '') : ''; if (['temp', 'speed', 'smoke'].includes(M.what) && n) return { temp: 'air at the ', speed: 'breeze at the ', smoke: 'smoke at the ' }[M.what] + n; return SAY[M.what] || ''; }
+  winner() { const M = this.scene.measure, v = this.sides.map(s => s.value); if (M.best === 'none' || this.sides.length < 2 || v.some(q => q === null)) return null; const key = v.map(q => (M.best === 'low' ? q : -q)), i = key.indexOf(Math.min(...key)), o = [...key].sort((a, b) => a - b), span = Math.abs(o[1] - o[0]), size = Math.max(Math.abs(o[0]), Math.abs(o[1]), 1e-9); const tie = M.what.includes('temp') ? span < 0.25 : span / size < 0.05; return tie ? -1 : i; }
+  // One honest sentence from the measured numbers. {A} {B} {C} {D} {diff} {ratio} {win} can be used in scene.result.
+  resultText() {
+    const sc = this.scene, M = sc.measure, u = sc.units, v = this.sides.map(s => s.value), lab = sc.sides.map((s, i) => s.label || 'Side ' + 'ABCD'[i]), w = this.winner(), real = v.every(q => q !== null); const V = this.values().map(q => q?.text ?? '–'); if (M.what === 'none') return sc.result;
+    const temp = M.what.includes('temp'), hi = real ? Math.max(...v) : 0, lo = real ? Math.min(...v) : 0, diff = temp ? `${(u === 'us' ? (hi - lo) * 1.8 : hi - lo).toFixed(hi - lo < 5 ? 1 : 0)}°${u === 'us' ? 'F' : 'C'}` : showValue(M.what, hi - lo, u), ratio = lo > 0 ? (hi / lo >= 9.95 ? Math.round(hi / lo) : +(hi / lo).toFixed(1)) + '×' : '', pc = hi > 0 ? Math.round((1 - lo / hi) * 100) + '%' : '';
+    if (sc.result) return sc.result.replace(/\{(\w+)\}/g, (m, k) => ({ A: V[0], B: V[1], C: V[2], D: V[3], diff, ratio, percent: pc, win: w !== null && w >= 0 ? lab[w] : '' }[k] ?? m));
+    if (!real) return ''; if (this.sides.length === 1) return `${V[0]} ${M.say || this.sayDefault()}`.trim(); if (w === -1) return temp ? `Basically a tie: ${diff} apart` : 'Too close to call'; if (temp) { const hot = v.indexOf(hi), cold = v.indexOf(lo); return M.best === 'high' ? `${lab[hot]}: ${diff} warmer` : `${lab[cold]}: ${diff} cooler`; }
+    const i = w ?? v.indexOf(lo); const other = this.sides.length === 2 ? '' : ' than the worst'; if (M.what === 'drag' || M.what === 'dragcoef') return `${lab[i]}: ${pc} less drag${other}`; if (M.what === 'speed') return `${lab[v.indexOf(hi)]}: ${ratio} the breeze`; if (M.what === 'escaped' || M.what === 'smoke') return hi / Math.max(lo, 1e-9) > 1.9 && lo > 0 ? `${lab[i]}: ${ratio} less` : `${lab[i]}: ${pc} less`; return `${lab[i]}: ${V[i]}`;
+  }
+  noteText() { const b = this.sides[0].b, sc = this.scene, n = this.sides.reduce((a, s) => a + s.b.fluidCells, 0); return `3D simulation, ${n >= 1e6 ? (n / 1e6).toFixed(1) + ' million' : Math.round(n / 1000) + ',000'} air cells${b.windy ? `, ${showValue('speed', sc.place.wind, sc.units)} wind` : ''}`; }
+  // checks shown beside the clip: is the grid fine enough, does the heat add up?
+  async report() { const o = []; for (const s of this.sides) { const b = s.b, r = { cells: b.fluidCells, dx: b.dx, steps: s.flow?.steps ?? 0, seconds: s.flow?.time ?? 0, value: s.value }; if (s.flow) { const t = await s.flow.totals(); r.heatInAir = t.heat * AIR.rho * AIR.cp * b.dx ** 3; } if (b.grid.front) { r.front = b.grid.front; r.blockage = b.grid.blockage; } o.push(r); } return o; }
+}
