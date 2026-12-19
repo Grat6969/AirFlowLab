@@ -3,7 +3,8 @@
 Claude Desktop starts ``python -m airflow_lab mcp`` and talks to it over
 stdin/stdout (JSON-RPC 2.0, one message per line: the MCP "stdio"
 transport). Claude can read and change the room, run simulations (the app
-window does the GPU work and opens itself when needed) and read results.
+window does the GPU work and opens itself when needed) and read results, and
+make Clip Studio videos.
 
 ``install_claude_desktop()`` adds AirflowLab to Claude Desktop's config file
 (backing it up first); the app's Claude page has a button for it.
@@ -11,6 +12,7 @@ window does the GPU work and opens itself when needed) and read results.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -23,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from . import APP_NAME, __version__
+from .paths import web_dir
 from .scenario import catalog, normalize, presets
 from .store import Store, summary
 
@@ -65,14 +68,15 @@ def ensure_app(timeout: float = 30.0) -> dict:
     raise RuntimeError("AirflowLab didn't start. Open it from the Start menu, then try again.")
 
 
-def _call(info: dict, method: str, path: str, body=None, timeout: float = 20.0):
+def _call(info: dict, method: str, path: str, body=None, timeout: float = 20.0, raw: bool = False):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"http://127.0.0.1:{info['port']}{path}", data=data, method=method,
                                  headers={"X-Token": info["token"], "Content-Type": "application/json"})
     try:
         with opener.open(req, timeout=timeout) as resp:
-            return json.loads(resp.read())
+            data = resp.read()
+            return data if raw else json.loads(data)
     except urllib.error.HTTPError as exc:
         try:
             msg = json.loads(exc.read()).get("error")
@@ -225,6 +229,78 @@ def tool_compare(store: Store, args: dict) -> str:
     return "Best (driest) first:\n" + json.dumps([{k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()} for r in rows], indent=1)
 
 
+# -- Clip Studio -------------------------------------------------------------------------------
+# clip_guide.txt and clip_ideas.json are written from the studio's own code by
+# tests/make_clip_files.mjs, so this text always matches the app.
+
+def _ideas() -> List[dict]:
+    return json.loads((web_dir() / "clip_ideas.json").read_text(encoding="utf-8"))
+
+
+def tool_clip_guide(store: Store, args: dict) -> str:
+    return (web_dir() / "clip_guide.txt").read_text(encoding="utf-8")
+
+
+def tool_clip_ideas(store: Store, args: dict) -> str:
+    key = str(args.get("id") or "").strip().lower()
+    if key:
+        for i in _ideas():
+            if i["id"] == key:
+                return json.dumps(i["scene"], indent=1)
+        raise ValueError("no such idea; call list_clip_ideas without an id")
+    return "\n".join(f"- {i['id']} ({i['group']}): {i['scene']['title']} {i['scene'].get('question', '')}".rstrip() for i in _ideas())
+
+
+def _clip_answer(info: dict, jid: str, wait: float):
+    end = time.time() + min(max(wait, 0), MAX_WAIT)
+    while True:
+        st = _call(info, "GET", f"/api/jobs/{jid}")
+        if st["status"] in ("done", "error") or time.time() >= end:
+            break
+        time.sleep(1.0)
+    if st["status"] == "error":
+        return f"The video wasn't made: {st.get('error')}"
+    if st["status"] != "done":
+        return (f"Still working ({st.get('progress', 0) * 100:.0f}%: {st.get('message')}). "
+                f"Call check_clip with job_id {jid} to keep waiting.")
+    clip = st.get("clip") or {}
+    out = [{"type": "text", "text": "The video is saved.\n" + _clip_text(info, clip)}]
+    try:
+        jpg = _call(info, "GET", f"/api/studio/video/{clip.get('video')}/media?kind=jpg", raw=True)
+        out.append({"type": "image", "data": base64.b64encode(jpg).decode("ascii"), "mimeType": "image/jpeg"})
+    except Exception:  # the cover is a nicety
+        pass
+    return out
+
+
+def _clip_text(info: dict, clip: dict) -> str:
+    keep = {k: clip.get(k) for k in ("title", "sides", "values", "result", "notes", "report", "seconds") if clip.get(k)}
+    try:
+        v = _call(info, "GET", f"/api/studio/video/{clip.get('video')}")
+        keep.update({k: v.get(k) for k in ("mp4", "caption", "pinned") if v.get(k)})
+    except Exception:
+        pass
+    return json.dumps(keep, indent=1, default=str)
+
+
+def tool_make_clip(store: Store, args: dict):
+    info = ensure_app()
+    scene = args.get("scene")
+    if isinstance(scene, str):
+        scene = json.loads(scene)
+    if not isinstance(scene, dict):
+        raise ValueError("send the clip as a JSON object in `scene`; call clip_guide for the format")
+    job = _call(info, "POST", "/api/jobs", {"scene": scene, **{k: args[k] for k in ("detail", "format") if args.get(k)}})
+    return _clip_answer(info, job["id"], float(args.get("wait") or MAX_WAIT))
+
+
+def tool_check_clip(store: Store, args: dict):
+    info = _app_info()
+    if not info:
+        raise RuntimeError("AirflowLab isn't running, so that clip is gone. Make it again.")
+    return _clip_answer(info, str(args.get("job_id")), float(args.get("wait") or MAX_WAIT))
+
+
 SCEN_SCHEMA = {"type": "object", "description": "A full room: {name, room:{...}, person:{...}, objects:[...], sim:{quality}}. Call get_guide for every field."}
 TOOLS: Dict[str, dict] = {
     "get_guide": {"fn": tool_guide, "read": True,
@@ -260,6 +336,26 @@ TOOLS: Dict[str, dict] = {
                    "schema": {"type": "object", "properties": {"id": {"type": "string", "description": "Result id or label"}}, "required": ["id"]}},
     "compare_results": {"fn": tool_compare, "read": True, "description": "Side-by-side key numbers for several results, driest first.",
                         "schema": {"type": "object", "properties": {"results": {"type": "array", "items": {"type": "string"}, "description": "Result ids or labels"}}, "required": ["results"]}},
+    "clip_guide": {"fn": tool_clip_guide, "read": True,
+                   "description": "Clip Studio (short comparison videos from a real 3D airflow simulation, for TikTok, Reels and Shorts): the clip "
+                                  "format, every thing that can be placed, and the rules. Call this before make_clip.",
+                   "schema": {"type": "object", "properties": {}}},
+    "list_clip_ideas": {"fn": tool_clip_ideas, "read": True,
+                        "description": "Ready-made clips. With an id, the whole clip as JSON: a good starting point to change.",
+                        "schema": {"type": "object", "properties": {"id": {"type": "string"}}}},
+    "make_clip": {
+        "fn": tool_make_clip, "read": False,
+        "description": "Simulate a clip on the user's GPU and save it as a video file in their Videos folder. Opens the app if needed. Returns the "
+                       "measured numbers, the caption and a picture of the last frame. Try detail 'draft' first to check the set, then 'good' or "
+                       "'best'. Waits up to 50 s; if it isn't done, call check_clip.",
+        "schema": {"type": "object", "properties": {
+            "scene": {"type": "object", "description": "The clip: {title, question, place, things, sides, show, measure, time, ...}. Call clip_guide."},
+            "detail": {"type": "string", "enum": ["draft", "good", "best", "max"]},
+            "format": {"type": "string", "enum": ["vertical", "portrait", "square", "wide"]},
+            "wait": {"type": "number", "description": "Seconds to wait here for it (max 50)"},
+        }, "required": ["scene"]}},
+    "check_clip": {"fn": tool_check_clip, "read": True, "description": "Wait for (and get) a clip started by make_clip.",
+                   "schema": {"type": "object", "properties": {"job_id": {"type": "string"}, "wait": {"type": "number"}}, "required": ["job_id"]}},
 }
 
 
@@ -282,7 +378,8 @@ def handle(message: dict, store_factory: Callable[[], Store] = Store) -> Optiona
                    "serverInfo": {"name": SERVER_NAME, "title": APP_NAME, "version": __version__},
                    "instructions": "AirflowLab: 3D airflow and body-heat simulation of the user's room on their GPU. "
                                    "Call get_guide first, then get_room. To compare cooling ideas, run_simulation each "
-                                   "with a label and use compare_results; lower wettedness = less sweaty."})
+                                   "with a label and use compare_results; lower wettedness = less sweaty. It also makes "
+                                   "short airflow videos for social media: clip_guide, then make_clip."})
     if method == "ping":
         return ok({})
     if method == "tools/list":
@@ -294,8 +391,8 @@ def handle(message: dict, store_factory: Callable[[], Store] = Store) -> Optiona
         if not tool:
             return err(-32602, f"unknown tool {params.get('name')!r}")
         try:
-            text = tool["fn"](store_factory(), params.get("arguments") or {})
-            return ok({"content": [{"type": "text", "text": text}], "isError": False})
+            got = tool["fn"](store_factory(), params.get("arguments") or {})
+            return ok({"content": got if isinstance(got, list) else [{"type": "text", "text": got}], "isError": False})
         except Exception as exc:
             return ok({"content": [{"type": "text", "text": f"AirflowLab couldn't do that: {exc}"}], "isError": True})
     return err(-32601, f"method not found: {method}")
