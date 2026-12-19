@@ -85,12 +85,13 @@ async function drawSet() {
   if (!E.gpu || S.job || !S.scene) return; if (E.busy) { E.again = true; return; } E.busy = true;
   try {
     const D = E.preview ||= new Director(E.gpu, E.renderer, env, {}), live = isLive(), blocks = $('#chkBlocks').checked, scene = clone(S.scene), box = $('.screen'), dpr = window.devicePixelRatio || 1, big = E.big && box.clientHeight > 50, L = big ? { w: 1500, h: Math.round(1500 * box.clientHeight / box.clientWidth), top: 14, bottom: 4, side: 12, btn: 0 } : FORMATS[S.settings.format], scale = big ? Math.min(1.2, Math.max(0.4, box.clientWidth * dpr / L.w)) : Math.min(0.75, Math.max(0.35, box.clientHeight * dpr / L.h)), shape = big ? `${L.w}x${L.h}` : S.settings.format; D.models = S.models; Object.assign(D, { handle: S.settings.handle, safe: $('#chkSafe').checked, steady: true, ahead: 1 });
-    const same = D.sides.length && D.live === live && D.shape === shape && Math.abs(D.scale - scale) < 0.02 && !blocks && !D.blocks; let warn = null;
+    const same = !E.stale && D.sides.length && D.live === live && D.shape === shape && Math.abs(D.scale - scale) < 0.02 && !blocks && !D.blocks; let warn = null;
     if (!(same && live && D.update(scene))) {
-      await stopLive(); await D.close(); Object.assign(D, { live, blocks, shape }); const size = live ? sizeUp(scene) : null; let cells = blocks ? Math.min(DETAIL[scene.detail].cells, 1.4e6) : live ? liveCells(scene, size) : 90000;
+      await stopLive(); await D.close(); E.stale = false; Object.assign(D, { live, blocks, shape }); const size = live ? sizeUp(scene) : null; let cells = blocks ? Math.min(DETAIL[scene.detail].cells, 1.4e6) : live ? liveCells(scene, size) : 90000;
       for (;;) { await D.load(scene, { format: big ? L : S.settings.format, fps: 30, cells, scale, handle: S.settings.handle, sim: live, tune: false, safe: $('#chkSafe').checked, blocks }); if (!live || cells > 3e5 || !D.sides.some(q => q.b.warnings.some(w => /isn't running|too small for this detail/.test(w)))) break; cells *= 2; await D.close(); } // an AC too small for the grid would not blow
-      const cv = $('#view'), w = Math.round(D.L.W * scale), hh = Math.round(D.L.H * scale); if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; } await D.frame(0, view()); if (live) E.loop = loop(D);
+      const cv = $('#view'), w = Math.round(D.L.W * scale), hh = Math.round(D.L.H * scale); if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; } await D.frame(0, view());
     }
+    if (live && !E.loop) E.loop = loop(D).finally(() => { E.loop = null; });
     E.sides = D.sides.map(q => ({ dims: q.b.dims, uChar: q.b.opts.uChar, uLb: q.b.opts.uLb, warm: q.warm })); warn = D.sides.flatMap((q, i) => q.b.warnings.map(w => (D.sides.length > 1 ? `${scene.sides[i].label || 'Side ' + 'ABCD'[i]}: ${w}` : w))); const fine = fineWarnings(D, warn); fill($('#warnings'), fine.map(t => h('div', {}, t)), blocks ? h('div', { class: 'info' }, 'Blocks = what the solver sees at this detail. Green: leaves and mesh. Orange: heated air. Blue: cooled air. White: fans.') : null); if (!S.job && !$('#status').classList.contains('ok')) estimate(); // keep a fresh result on screen
     hands.show(D, S.sel);
   } catch (e) { status(e.message, 'bad'); log(e.stack || e.message); } finally { E.busy = false; if (E.again) { E.again = false; preview(30); } }
@@ -100,15 +101,16 @@ function sizeUp(scene) { const sh = sharedDomain(scene, S.models); return scene.
 // as fine as the card can run the clip at its own speed with half its strength
 function liveCells(scene, size) { const room = 0.45 * (S.settings.rate || 3e8) * scene.time.clip; let lo = 3e4, hi = 4e5; if (costOf(scene, size, hi) < room) return hi; for (let q = 0; q < 12; q++) { const m = Math.sqrt(lo * hi); if (costOf(scene, size, m) < room) lo = m; else hi = m; } return Math.round(lo); }
 let halting = false, seen = performance.now(); // seen: last time this window was in use
-async function stopLive() { if (!E.loop) return; halting = true; await E.loop; E.loop = null; halting = false; }
+async function stopLive() { halting = true; await E.loop; halting = false; }
 // before a video or a check: the whole card for that
 async function clearStage() { while (E.busy) await rest(30); await stopLive(); await E.preview?.close(); }
 const rest = (ms) => new Promise(r => setTimeout(r, ms)), tick = () => new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => { clearTimeout(t); r(); }); });
 async function loop(D) {
-  let k = 1, next = performance.now(); try {
+  let k = 1, next = performance.now(), slow = 0; try {
     while (!halting) {
       const now = performance.now(); if (document.hasFocus()) seen = now; if (document.hidden || now - seen > 2500 || !$('#player').hidden || S.job) { await rest(200); next = performance.now(); continue; } // leave the card alone while something else is in use
-      if (k >= D.total) { await D.meter(true); k = 0; } await D.frame(k, view()); hands.draw(); if (k % 12 === 6) D.meter(); k++; next = Math.max(next + 1000 / 30, performance.now() - 40); while (performance.now() < next - 3 && !halting) await tick();
+      if (k >= D.total) { await D.meter(true); k = 0; } const t0 = performance.now(); await D.frame(k, view()); hands.draw(); slow = k ? 0.95 * slow + 0.05 * (performance.now() - t0) : slow; if (slow > 80 && D.want > 4e4 && !E.gpu.software) { slow = 0; E.stale = true; S.settings.rate = Math.round(0.6 * (S.settings.rate || 3e8)); preview(0); } // under 12 pictures a second: coarser air
+      if (k % 12 === 6) D.meter(); k++; next = Math.max(next + 1000 / 30, performance.now() - 40); while (performance.now() < next - 3 && !halting) await tick();
     }
   } catch (e) { status(e.message, 'bad'); log(e.stack || e.message); }
 }
@@ -134,7 +136,7 @@ async function run(scene, { detail, format, fps, scale = 1, title = 'Making the 
   } finally { await D.close(); E.running = null; }
 }
 async function task(fn) { if (S.job || !E.gpu) return null; S.job = { stop: false }; busy(true); progress(0); showPlayer(null); const lock = await navigator.wakeLock?.request('screen').catch(() => null); try { return await fn(); } catch (e) { status(e.message, 'bad'); log(e.stack || e.message); return null; } finally { lock?.release?.().catch?.(() => {}); const stopped = S.job.stop; S.job = null; busy(false); if (stopped) status('Stopped.'); preview(60); } }
-const draft = () => task(async () => { const r = await run(S.scene, { detail: 'draft', format: S.settings.format, fps: 30, scale: 0.5, title: 'Draft' }); if (!r) return; showPlayer(URL.createObjectURL(r.movie.blob)); status(`Draft done: ${sentence(S.scene, r)} Draft numbers can be off; make the video for the real ones.`, 'ok'); });
+const draft = () => task(async () => { const r = await run(S.scene, { detail: 'draft', format: S.settings.format, fps: 30, scale: 0.5, title: 'Draft' }); if (!r) return; showPlayer(URL.createObjectURL(r.movie.blob)); status(`Draft done. ${sentence(S.scene, r).replace(/([^.!?])$/, '$1.')} Draft numbers can be off; make the video for the real ones.`, 'ok'); });
 const sentence = (scene, r) => r.result || r.values.map((v, i) => [scene.sides[i].label, v].filter(Boolean).join(' ')).join(', ');
 async function makeAndSave(scene, opt) {
   const r = await run(scene, opt); if (!r) return null; const tags = hashtagsFor(scene, S.settings.tags), meta = { title: scene.title, question: scene.question, name: scene.name, scene, values: r.values, raw: r.raw, result: r.result, cells: r.cells, dx: r.dx, gpu: E.gpu.name, took: r.seconds, seconds: r.movie.seconds, width: r.movie.width, height: r.movie.height, fps: r.movie.fps, codec: `${r.movie.video} + ${r.movie.audio}`, detail: opt.detail, format: opt.format, caption: scene.caption || captionFor(scene, r.result, tags), pinned: setupNotes(scene, { values: r.values, cells: r.cells, dx: r.dx }) };
