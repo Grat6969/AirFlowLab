@@ -34,7 +34,7 @@ export class Director {
     const shared = sharedDomain(scene, this.models); let want = cells || DETAIL[scene.detail].cells; want = Math.min(want, this.gpu.maxCells * 0.96);
     for (let k = 0; k < scene.sides.length; k++) {
       const b = buildSide(scene, k, { models: this.models, cells: want, ...(shared || {}) }); const s = { b, value: null, sum: 0, n: 0, hist: [], warm: warmUp(scene, b) };
-      if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts); s.probes = b.probes.map(p => ({ ...p, read: p.list.length ? s.flow.makeProbe(Uint32Array.from(p.list)) : null })); }
+      if (sim) { s.flow = new this.FlowType(this.gpu, b.grid, b.opts); s.probes = b.probes.map(p => ({ ...p, read: p.list.length ? s.flow.makeProbe(Uint32Array.from(p.list)) : null })); for (const v of b.air.vents) v.read = s.flow.makeProbe(v.probe); }
       s.stage = new Stage(this.gpu, blocks ? [...b.surfaces.filter(q => q.kind !== 'thing'), ...blockSurfaces(b)] : b.surfaces, b.dims, b.dx); this.sides.push(s); await new Promise(r => setTimeout(r));
     }
     this.look(); this.frames = Math.round(scene.time.clip * fps); this.hold = Math.round(scene.time.hold * fps); this.total = this.frames + this.hold; this.k = -1; this.t = 0; this.done = false; return this.sides.flatMap((s, i) => s.b.warnings.map(w => (this.sides.length > 1 ? `${scene.sides[i].label || 'Side ' + 'ABCD'[i]}: ${w}` : w)));
@@ -76,8 +76,13 @@ export class Director {
 
   // run one side's air up to time t (seconds, counted from its own start)
   async advance(s, t) {
-    const f = s.flow; if (!f) return; while (f.time < t - 0.5 * f.dt) { if (this.stop) return; if (f.time < 0.6 || s.b.air.changes) f.setMats(s.b.air.at(f.time)); const need = Math.ceil((t - f.time) / f.dt - 1e-6), m = Math.max(1, Math.min(need, s.batch || 4, f.time < 0.6 ? Math.ceil(0.05 / f.dt) : 1e9)); const t0 = performance.now(); f.step(m); await f.done(); const ms = performance.now() - t0; s.batch = clamp(Math.round(m * clamp(this.batchMs / Math.max(ms, 0.5), 0.5, 2)), 1, 800); s.since = (s.since || 0) + m; if (s.since >= 80) { s.since = 0; await f.balance(); } }
+    const f = s.flow, air = s.b.air, vents = air.vents; if (!f) return; while (f.time < t - 0.5 * f.dt) {
+      if (this.stop) return; if (vents.length && f.time >= (s.sniff ?? -1)) { for (const v of vents) await this.sniff(v, f); s.sniff = f.time + 0.1; s.fresh = true; } if (f.time < 0.6 || air.changes || s.fresh) { f.setMats(air.at(f.time)); s.fresh = false; }
+      const need = Math.ceil((t - f.time) / f.dt - 1e-6), m = Math.max(1, Math.min(need, s.batch || 4, f.time < 0.6 ? Math.ceil(0.05 / f.dt) : 1e9, vents.length ? Math.ceil(0.1 / f.dt) : 1e9)); const t0 = performance.now(); f.step(m); await f.done(); const ms = performance.now() - t0; s.batch = clamp(Math.round(m * clamp(this.batchMs / Math.max(ms, 0.5), 0.5, 2)), 1, 800); s.since = (s.since || 0) + m; if (s.since >= 80) { s.since = 0; await f.balance(); }
+    }
   }
+  // what an AC, heater or PC is breathing in right now: warmth, smoke, pressure
+  async sniff(v, f) { const d = await v.read(), n = d.length / 8, o = { T: 0, S: 0, p: 0 }; for (let k = 0; k < d.length; k += 8) { o.T += d[k + 4] / n; o.S += d[k + 5] / n; o.p += d[k + 3] / n; } if (f.time < 0.05) o.p = 0; v.back = o; }
   async measure(s, dtVideo) {
     const M = this.scene.measure, sc = this.scene; if (!s.flow || M.what === 'none') return; let v = null, raw = null;
     if (FORCE.has(M.what)) { const [F] = await s.flow.forces(); if (F) { const g = s.b.grid, q = 0.5 * AIR.rho * sc.place.wind ** 2 * g.front; raw = M.what === 'lift' ? F[1] : F[0]; raw /= 1 + 2 * g.blockage; if (M.what === 'dragcoef') raw /= Math.max(q, 1e-9); s.sum += raw; s.n++; v = s.sum / s.n; } }
@@ -98,7 +103,7 @@ export class Director {
 
   // Bring everything to frame k and draw it into canvas context c (full format size times this.scale).
   async frame(k, c) {
-    const sc = this.scene, run = sc.time.run, N = this.frames, tOf = (q) => run * clamp(q / N, 0, 1); if (k < this.k) { for (const s of this.sides) { s.flow?.reset(); s.value = null; s.sum = s.n = 0; s.hist = []; s.since = 0; } this.k = -1; }
+    const sc = this.scene, run = sc.time.run, N = this.frames, tOf = (q) => run * clamp(q / N, 0, 1); if (k < this.k) { for (const s of this.sides) { s.flow?.reset(); s.value = null; s.sum = s.n = 0; s.hist = []; s.since = 0; s.sniff = -1; for (const v of s.b.air.vents) v.back = null; } this.k = -1; }
     if (this.k < 0) { for (const s of this.sides) { if (s.warm) { await this.advance(s, s.warm); } await this.measure(s, 0); if (s.draw.n) for (let q = 0; q < 14; q++) this.R.moveStreaks(s.draw, tOf(1) || 1e-3); } this.k = 0; }
     while (this.k < Math.min(k, N)) { this.k++; const t = tOf(this.k), dt = t - this.t; this.t = t; for (const s of this.sides) { if (this.stop) return; await this.advance(s, s.warm + t); s.flow?.sync?.(); if (s.draw.n) this.R.moveStreaks(s.draw, dt); await this.measure(s, 1 / this.fps); } }
     if (k === 0) this.t = 0; this.k = Math.max(this.k, k); await this.paint(k, c);
