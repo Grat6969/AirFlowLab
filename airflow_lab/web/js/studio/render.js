@@ -313,14 +313,15 @@ export function frameCamera(box, w, h, { az = 0, el = 15, lens = 'normal', zoom 
 }
 
 const UNSEEN = new Set(['zone', 'ghost', 'crack']);
+function weave(m, f, u, v0) { const { pos, nrm, col } = m, n = pos.length / 3; for (let v = 0; v < n; v++) { const o = (v0 + v) * 7, p = 3 * v, q = 4 * (o + 6), c = 4 * v; f[o] = pos[p]; f[o + 1] = pos[p + 1]; f[o + 2] = pos[p + 2]; f[o + 3] = nrm[p]; f[o + 4] = nrm[p + 1]; f[o + 5] = nrm[p + 2]; u[q] = col[c]; u[q + 1] = col[c + 1]; u[q + 2] = col[c + 2]; u[q + 3] = col[c + 3]; } } // place, direction and colour side by side, 28 bytes a point
 // Geometry of one side, ready to draw. surfaces: list of { mesh, kind: 'thing'|'floor'|'wall', out: [x, y, z] (which way a wall faces out) }
 export class Stage {
   constructor(gpu, surfaces, dims, dx) {
-    const d = this.device = gpu.device; this.dims = dims; this.dx = dx; this.ranges = [];
+    const d = this.device = gpu.device; this.dims = dims; this.dx = dx; this.ranges = []; this.slots = [];
     let nv = 0, ni = 0; for (const s of surfaces) { nv += s.mesh.pos.length / 3; for (const p of s.mesh.parts) if (!UNSEEN.has(p.role)) ni += p.count; }
     const vb = new ArrayBuffer(Math.max(1, nv) * 28), f = new Float32Array(vb), u = new Uint8Array(vb), ib = new Uint32Array(Math.max(3, ni)); let v0 = 0, i0 = 0;
     for (const s of surfaces) {
-      const m = s.mesh, n = m.pos.length / 3; for (let v = 0; v < n; v++) { const o = (v0 + v) * 7; for (let c = 0; c < 3; c++) { f[o + c] = m.pos[3 * v + c]; f[o + 3 + c] = m.nrm[3 * v + c]; } for (let c = 0; c < 4; c++) u[4 * (o + 6) + c] = m.col[4 * v + c]; }
+      const m = s.mesh, n = m.pos.length / 3; weave(m, f, u, v0); this.slots.push({ mesh: m, v0 });
       const solid = [], glass = []; for (const p of m.parts) { if (UNSEEN.has(p.role)) continue; for (let t = p.start; t < p.start + p.count; t += 3) ((m.col[4 * m.idx[t] + 3] & 7) === 1 ? glass : solid).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
       for (const [list, g] of [[solid, false], [glass, true]]) { if (!list.length) continue; for (let t = 0; t < list.length; t++) ib[i0 + t] = v0 + list[t]; this.ranges.push({ start: i0, count: list.length, glass: g, kind: s.kind, out: s.out || null }); i0 += list.length; }
       v0 += n;
@@ -328,6 +329,8 @@ export class Stage {
     this.vb = d.createBuffer({ size: vb.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(this.vb, 0, vb);
     this.ib = d.createBuffer({ size: ib.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(this.ib, 0, ib);
   }
+  // Show a surface somewhere else: same points, new places. False if it is not the same shape.
+  move(i, mesh) { const s = this.slots[i]; if (!s || s.mesh.pos.length !== mesh.pos.length || s.mesh.parts.length !== mesh.parts.length) return false; if (s.mesh === mesh) return true; const n = mesh.pos.length / 3, vb = new ArrayBuffer(n * 28); weave(mesh, new Float32Array(vb), new Uint8Array(vb), 0); this.device.queue.writeBuffer(this.vb, s.v0 * 28, vb); s.mesh = mesh; return true; }
   destroy() { this.vb.destroy(); this.ib.destroy(); }
 }
 
@@ -378,7 +381,7 @@ export class Renderer {
     }
     a.sliceVB = d.createBuffer({ size: 72, usage: B.VERTEX | B.COPY_DST });
     a.bg = (lut) => d.createBindGroup({ layout: this.bgl0, entries: [{ binding: 0, resource: { buffer: a.ub } }, { binding: 1, resource: this.lin }, { binding: 2, resource: (a.field || this.blank3).createView() }, { binding: 3, resource: this.lut(lut).createView() }, { binding: 4, resource: (a.extra || this.blank3).createView() }] });
-    a.destroy = () => { for (const b of [a.ub, a.pk, a.avg, a.trail, a.age, a.mb, a.sb, a.sliceVB, a.field, a.extra]) b?.destroy(); stage.destroy(); };
+    a.destroy = () => { for (const b of [a.ub, a.pk, a.avg, a.trail, a.age, a.mb, a.sb, a.sliceVB, a.field, a.extra]) b?.destroy(); };
     return a;
   }
   // Move the streaks on by dt seconds of simulated air (call after the solver stepped).

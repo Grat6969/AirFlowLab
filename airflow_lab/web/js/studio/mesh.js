@@ -236,9 +236,15 @@ export function clay(prims, { k = 0.06, res = 72, paint = null } = {}) {
 }
 
 // ---------- using meshes ----------
+// turned and scaled alike in every direction: then surface directions simply turn along
+const evenly = (m) => { const c = [0, 1, 2].map(k => [m[k], m[4 + k], m[8 + k]]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l = dot(c[0], c[0]); return [dot(c[1], c[1]) - l, dot(c[2], c[2]) - l, dot(c[0], c[1]), dot(c[0], c[2]), dot(c[1], c[2])].every(v => Math.abs(v) < 1e-6 * l); };
 export function transformed(mesh, m) {
   const pos = new Float32Array(mesh.pos.length), nrm = new Float32Array(mesh.nrm.length), flip = det3(m) < 0; let idx = mesh.idx;
-  for (let v = 0; v < pos.length; v += 3) { const p = apply(m, mesh.pos[v], mesh.pos[v + 1], mesh.pos[v + 2]), n = applyN(m, mesh.nrm[v], mesh.nrm[v + 1], mesh.nrm[v + 2]); pos[v] = p[0]; pos[v + 1] = p[1]; pos[v + 2] = p[2]; nrm[v] = n[0]; nrm[v + 1] = n[1]; nrm[v + 2] = n[2]; }
+  const P = mesh.pos, Q = mesh.nrm, k = !flip && evenly(m) ? 1 / Math.hypot(m[0], m[4], m[8]) : 0; // written out, because this runs while things are dragged
+  for (let v = 0; v < pos.length; v += 3) {
+    const x = P[v], y = P[v + 1], z = P[v + 2]; pos[v] = m[0] * x + m[1] * y + m[2] * z + m[3]; pos[v + 1] = m[4] * x + m[5] * y + m[6] * z + m[7]; pos[v + 2] = m[8] * x + m[9] * y + m[10] * z + m[11]; const a = Q[v], b = Q[v + 1], c = Q[v + 2];
+    if (k) { nrm[v] = k * (m[0] * a + m[1] * b + m[2] * c); nrm[v + 1] = k * (m[4] * a + m[5] * b + m[6] * c); nrm[v + 2] = k * (m[8] * a + m[9] * b + m[10] * c); } else { const n = applyN(m, a, b, c); nrm[v] = n[0]; nrm[v + 1] = n[1]; nrm[v + 2] = n[2]; }
+  }
   if (flip) { idx = new Uint32Array(mesh.idx); for (let t = 0; t < idx.length; t += 3) { const q = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = q; } }
   const s = Math.cbrt(Math.abs(det3(m)));
   return { ...mesh, pos, nrm, idx, parts: mesh.parts.map(p => ({ ...p, thin: p.thin * s })) };

@@ -346,19 +346,27 @@ export class Flow {
   // opts: uChar (fastest air expected, m/s), uLb, dt, cs, nu, alpha, gravity, prt, stir, stirTime, slip, scEvery, tMin, tMax
   // air: from buildSide(); fans, flushes, ACs and heaters that change the materials as time goes on
   constructor(gpu, grid, opts = {}, air = null) {
-    const d = this.device = gpu.device, { nx, ny, nz, dx } = grid, n = this.n = nx * ny * nz; this.grid = grid; this.air = air;
+    const d = this.device = gpu.device, { nx, ny, nz, dx } = grid, n = this.n = nx * ny * nz; this.grid = grid;
     const dt = this.dt = opts.dt || (opts.uLb || 0.08) * dx / opts.uChar, cs = opts.cs ?? 0.16; this.velScale = dx / dt; this.scEvery = opts.scEvery || 2; this.T0 = grid.T0 ?? 20; this.hK = dt * this.scEvery / (AIR.rho * AIR.cp * dx);
     this.params = { nx, ny, nz, n, tau0: 0.5 + 3 * Math.max((opts.nu ?? AIR.nu) * dt / (dx * dx), 1e-6), smag: 18 * Math.SQRT2 * cs * cs, buoy: (opts.gravity ?? AIR.g) * dt * dt / dx, tRef: this.T0, alpha0: (opts.alpha ?? AIR.alpha) * dt / (dx * dx), invPrt: 1 / (opts.prt || 0.6), uMax: 0.3, sc: this.scEvery, hK: this.hK, velScale: this.velScale, tMin: opts.tMin ?? -60, tMax: opts.tMax ?? 1500, stir: opts.stir ?? 0.4, slip: opts.slip ?? 1 };
-    this.tickSteps = Math.max(8, Math.round((opts.stirTime || 0.05) / dt)); this.beat = rhythm(dt, this.tickSteps, air); this.steps = 0; this.fa = 0; this.sa = 0;
+    this.tickSteps = Math.max(8, Math.round((opts.stirTime || 0.05) / dt)); this.steps = 0; this.fa = 0; this.sa = 0;
     const U = GPUBufferUsage, S = U.STORAGE | U.COPY_DST | U.COPY_SRC; this.all = []; const mk = this.mk = (size, usage = S) => { const b = d.createBuffer({ size: Math.max(16, Math.ceil(size / 16) * 16), usage }); this.all.push(b); return b; };
-    this.f = [mk(19 * n * 4), mk(19 * n * 4)]; this.s = [mk(8 * n), mk(8 * n)]; this.vel = mk(16 * n); this.prs = mk(4 * n); this.cells = mk(4 * n); this.raw = mk(4 * n); this.nrm = mk(4 * n); this.mats = mk(grid.mats.length * 4); this.pb = mk(96, U.UNIFORM | U.COPY_DST);
+    this.f = [mk(19 * n * 4), mk(19 * n * 4)]; this.s = [mk(8 * n), mk(8 * n)]; this.vel = mk(16 * n); this.prs = mk(4 * n); this.cells = mk(4 * n); this.raw = mk(4 * n); this.nrm = mk(4 * n); this.pb = mk(96, U.UNIFORM | U.COPY_DST);
     const made = gpu.pipes ||= new Map(), pipe = this.pipe = (code) => { let p = made.get(code); if (!p) { p = d.createComputePipeline({ layout: 'auto', compute: { module: d.createShaderModule({ code }), entryPoint: 'main' } }); made.set(code, p); } return p; }, bind = this.bind = (p, ...b) => d.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [this.pb, ...b].map((buffer, binding) => ({ binding, resource: { buffer } })) });
     this.cF = pipe(FLUID); this.cS = pipe(SCALAR); this.cP = pipe(PREP); this.cI = pipe(INIT); this.cT = pipe(TOTAL); this.cX = pipe(FIX);
-    this.bF = [0, 1].map(a => [0, 1].map(b => bind(this.cF, this.f[a], this.f[1 - a], this.cells, this.mats, this.s[b], this.vel, this.prs, this.nrm))); this.bS = [0, 1].map(b => bind(this.cS, this.s[b], this.s[1 - b], this.cells, this.mats, this.vel));
     this.lim = Number(d.limits.maxComputeWorkgroupsPerDimension); this.groups = this.grp(n); this.pools = new Map(); const K = Math.ceil(n / GROUP); this.to = mk(K * 32); this.tg = this.grp(K); this.fx = mk(16); this.bT = [0, 1].map(s => bind(this.cT, this.vel, this.s[s], this.cells, this.to)); this.bX = bind(this.cX, this.to, this.fx);
-    this.plan = new ArrayBuffer(PLAN * 24); this.planU = new Uint32Array(this.plan); this.planF = new Float32Array(this.plan); this.pl = mk(PLAN * 24); this.slot = 0; if (air?.vents.length) this.addVents(air.vents);
-    if (grid.nrm) d.queue.writeBuffer(this.nrm, 0, grid.nrm); this.setMats(grid.mats); this.writeParams(); this.setCells(grid.cells); this.reset();
+    this.plan = new ArrayBuffer(PLAN * 24); this.planU = new Uint32Array(this.plan); this.planF = new Float32Array(this.plan); this.pl = mk(PLAN * 24);
+    this.writeParams(); this.wire(grid, air); this.reset();
   }
+  // Hand the set over: walls, materials, devices. Also while the air is moving, for the live
+  // picture: the same air then carries on around a set that changed (same grid, same step).
+  wire(grid, air) {
+    const d = this.device, q = d.queue, was = this.air?.vents.length, old = this.now; this.grid = grid; this.air = air; this.beat = rhythm(this.dt, this.tickSteps, air); this.mats?.destroy(); this.mats = this.mk(grid.mats.length * 4); this.cM = null;
+    this.bF = [0, 1].map(a => [0, 1].map(b => this.bind(this.cF, this.f[a], this.f[1 - a], this.cells, this.mats, this.s[b], this.vel, this.prs, this.nrm))); this.bS = [0, 1].map(b => this.bind(this.cS, this.s[b], this.s[1 - b], this.cells, this.mats, this.vel));
+    q.writeBuffer(this.nrm, 0, grid.nrm || new Uint32Array(this.n)); this.setMats(air && this.steps ? air.at(this.time) : grid.mats); this.setCells(grid.cells); this.nv = 0; this.now = null; if (!air?.vents.length) return;
+    this.addVents(air.vents); if (old && was === this.nv) { const e = d.createCommandEncoder(); e.copyBufferToBuffer(old, 0, this.now, 0, this.nv * 32); q.submit([e.finish()]); } else this.freshVents(); if (this.steps) this.remind = true; // its outlets need setting before the next step
+  }
+  freshVents() { const w = new Float32Array(this.nv * 8); for (let k = 0; k < this.nv; k++) w[8 * k + 3] = -1; this.device.queue.writeBuffer(this.now, 0, w); }
   grp(count) { const k = Math.ceil(count / WG); return k <= this.lim ? [k, 1] : [this.lim, Math.ceil(k / this.lim)]; }
   get time() { return this.steps * this.dt; }
   run(pipe, bg, groups) { const e = this.device.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bg); p.dispatchWorkgroups(...groups); p.end(); this.device.queue.submit([e.finish()]); }
@@ -371,7 +379,7 @@ export class Flow {
   }
 
   reset() {
-    const d = this.device, g = this.grid, n = this.n, e = d.createCommandEncoder(); for (const b of [...this.f, this.vel, this.prs]) e.clearBuffer(b); d.queue.submit([e.finish()]); this.steps = 0; this.fa = 0; this.sa = 0; this.writeParams(); if (this.now) { const w = new Float32Array(this.nv * 8); for (let k = 0; k < this.nv; k++) w[8 * k + 3] = -1; d.queue.writeBuffer(this.now, 0, w); }
+    const d = this.device, g = this.grid, n = this.n, e = d.createCommandEncoder(); for (const b of [...this.f, this.vel, this.prs]) e.clearBuffer(b); d.queue.submit([e.finish()]); this.steps = 0; this.fa = 0; this.sa = 0; this.writeParams(); if (this.nv) this.freshVents();
     const M = 1 << 20, buf = new Float32Array(2 * Math.min(M, n)); // in pieces, to keep big rooms out of main memory
     for (let o = 0; o < n; o += M) { const m = Math.min(M, n - o); for (let k = 0; k < m; k++) { buf[2 * k] = g.T ? g.T[o + k] : this.T0; buf[2 * k + 1] = g.S ? g.S[o + k] : 0; } for (const s of this.s) d.queue.writeBuffer(s, o * 8, buf, 0, 2 * m); }
     if (g.u0) {
@@ -386,7 +394,7 @@ export class Flow {
     const d = this.device, q = d.queue; let e = null, slot = 0; const enc = () => (e ||= d.createCommandEncoder()), small = (pipe, bg, gr) => { const p = enc().beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bg); p.dispatchWorkgroups(...gr); p.end(); };
     const send = () => { if (!e) return; if (slot) q.writeBuffer(this.pl, 0, this.plan, 0, slot * 24); q.submit([e.finish()]); e = null; slot = 0; };
     while (count > 0) {
-      const i = this.steps, t = i * this.dt, w = this.beat.at(i), m = Math.min(count, this.beat.next(i) - i);
+      const i = this.steps, t = i * this.dt, w = this.beat.at(i), m = Math.min(count, this.beat.next(i) - i); if (this.remind) { w.air = true; this.remind = false; }
       if (w.air) { send(); this.setMats(this.air.at(t)); }
       if (w.fix) { small(this.cT, this.bT[this.sa], this.tg); small(this.cX, this.bX, [1]); enc().copyBufferToBuffer(this.fx, 0, this.pb, 64, 8); }
       if (w.tick || w.air || w.sniff) { if (slot === PLAN) send(); const o = 6 * slot; this.planU[o] = Math.floor(i / this.tickSteps); this.planF.set([this.params.stir, this.params.slip, spinUp(t), t, w.sniff ? 1 : 0], o + 1); enc().copyBufferToBuffer(this.pl, slot * 24, this.pb, 72, 24); slot++; }
@@ -411,8 +419,8 @@ export class Flow {
   // -> async () => eight numbers per cell: air x, y, z (m/s), squeeze, temperature (C), smoke, turbulence, 0
   makeProbe(list) {
     const L = list instanceof Uint32Array ? list : Uint32Array.from(list), P = this.cR ||= this.pipe(PROBE), lb = this.mk(L.byteLength), o = this.mk(L.length * 32); this.device.queue.writeBuffer(lb, 0, L);
-    const lbind = { buffer: lb, offset: 0, size: L.byteLength }, bg = [0, 1].map(s => this.device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [this.pb, this.vel, this.prs, this.s[s], null, o].map((b, k) => ({ binding: k, resource: k === 4 ? lbind : { buffer: b } })) })), key = 'probe' + L.length, gr = this.grp(L.length);
-    return () => this.fetch(key, P, bg[this.sa], gr, o, L.length * 32);
+    const lbind = { buffer: lb, offset: 0, size: L.byteLength }, bg = [0, 1].map(s => this.device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [this.pb, this.vel, this.prs, this.s[s], null, o].map((b, k) => ({ binding: k, resource: k === 4 ? lbind : { buffer: b } })) })), key = 'probe' + L.length, gr = this.grp(L.length), read = () => this.fetch(key, P, bg[this.sa], gr, o, L.length * 32);
+    read.free = () => { for (const b of [lb, o]) { b.destroy(); this.all.splice(this.all.indexOf(b), 1); } }; return read;
   }
   async totals() {
     const k = Math.ceil(this.n / GROUP), d = await this.fetch('total', this.cT, this.bT[this.sa], this.tg, this.to, k * 32), t = new Float64Array(8); for (let i = 0; i < d.length; i += 8) for (let a = 0; a < 8; a++) t[a] += d[i + a];
