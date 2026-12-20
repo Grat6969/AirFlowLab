@@ -1,0 +1,233 @@
+The things in this file were simplified and repacked for AirflowLab from these free collections.
+
+Polyfork (https://polyfork.dev)
+  Polyfork: CC BY 4.0
+
+Sweet Home 3D libraries (https://www.sweethome3d.com/free-3d-models/)
+  Priide: CC BY 3.0
+  Scopia: CC BY 3.0
+  CDmir230: CC0
+  Twin97: CC0
+  B2przemo: CC BY 3.0
+  Gwinna: CC BY 3.0
+  Reallusion: CC BY 3.0
+  Kator Legaz: CC BY 3.0
+  Ruff: CC BY 3.0
+  Rodrigoalves123: CC BY 3.0
+  TheGIWI: CC0
+  Thomaswornall: CC0
+  Kartoffelphantom: CC BY 3.0
+  Asterlil: CC BY 3.0
+  Dreadbwai: CC0
+  TripleJ: CC BY 3.0
+  TreyClaine: CC BY 3.0
+  Cris1983: CC0
+  Aymanslman: CC BY 3.0
+  Absfrm: CC0
+  SVAFnemesis: CC0
+  Blend Swap: CC0
+  Fabbyone & eTeks: CC BY 3.0
+  Nhumrod: CC0
+  SirOccor: CC BY 3.0
+  Ulanbek: CC0
+  Michtek: CC0
+  Gerardbelnder: CC BY 3.0
+  Ruwo: CC0
+  Mahesh: CC0
+  NabHlEsCK & eTeks: CC BY 3.0
+  MZiemys: CC0
+  Jay-Artist: CC BY 3.0
+  JoelEapen: CC0
+  exL: CC0
+  Cezar: CC BY 3.0
+  JeffJeffer: CC0
+  Voodoc: CC BY 3.0
+  Cisco336: CC BY 3.0
+  MatBot: CC BY 3.0
+  Ingoenius: CC0
+  Niuskir: CC0
+  Sizzler: CC BY 3.0
+  Jviersalas: CC0
+  Semhustej: CC0
+  Gyrocam: CC BY 3.0
+  Nikitron: CC BY 3.0
+  Mitch37: CC0
+  Karagez: CC0
+  TowerCG: CC0
+  Hsdevys: CC BY 3.0
+  Cocoblendy: CC0
+  Giovagiova: CC BY 3.0
+  SirOccor & eTeks: CC BY 3.0
+  Radio hate: CC BY 3.0
+  Gnanasaireddy: CC0
+  Elhzar: CC BY 3.0
+  Doug C: CC0
+  Scopia & eTeks: CC BY 3.0
+  jclevet.net: CC0
+  3dModeling: CC BY 3.0
+  BlendSwap: CC0
+  Derte21: CC BY 3.0
+  Starkblend: CC0
+  Redsymbzone: CC0
+  Dalenryder: CC BY 3.0
+  Vladoffsky: CC0
+  Sizzler: CC0
+  Niebieski: CC0
+  Ashaihullin: CC0
+  Richu: CC BY 3.0
+  Loopo: CC BY 3.0
+  Daniliescudsg: CC0
+  PrinterKiller: CC BY 3.0
+  Oldtimer: CC BY 3.0
+  Xablend1122: CC BY 3.0
+  TreyClaine: CC0
+  Mano: CC0
+  Mahmood: CC0
+  Martanda: CC0
+  Cephei: CC BY 3.0
+  Jay-Artist & eTeks: CC BY 3.0
+  PrinterKiller: CC0
+  Swno: CC0
+  Krabz: CC BY 3.0
+  Chemsciguy: CC0
+  Doniypolo: CC0
+  Hilander: CC0
+  Jswing: CC BY 3.0
+  Poifox: CC BY 3.0
+  Hedgehogpro: CC0
+  Yd: CC0
+  BMF: CC0
+  Reduno: CC0
+  Dzerbs: CC BY 3.0
+  Dvachib: CC0
+  SaiZyca2: CC BY 3.0
+  Erickfree: CC0
+  Tastykle3d & eTeks: CC0
+  Tastykle3d: CC0
+  Dobbs: CC0
+  Arusano: CC0
+  Bocko: CC0
+  Bjo.bernis: CC BY 3.0
+  Tappi: CC0
+  Icarus: CC0
+  Wfg5001: CC0
+  Asterlil: CC0
+  Jay-Artist, Kator Legaz & eTeks: CC BY 3.0
+  Starapple: CC BY 3.0
+  Ndakasha: CC0
+  Cattail: CC BY 3.0
+  Bloknayrb: CC BY 3.0
+  ColdShiverGames: CC0
+  Mindfront: CC0
+  Megeon: CC0
+  Bulgakov: CC BY 3.0
+  Testinar: CC0
+  Knyghtfall13x: CC0
+  Atszgo: CC BY 3.0
+  Gianmariaveronese: CC BY 3.0
+  CerFriBar: CC0
+  Argonius: CC0
+  Bheema: CC0
+  Teguh9384: CC0
+  DennisH2010: CC BY 3.0
+  Guclu: CC0
+  Nmn9: CC BY 3.0
+  Wiresoulstudio: CC0
+  Hilux: CC BY 3.0
+  Razi: CC0
+  Alaskaman: CC0
+  Mothome: CC0
+  Avi9526: CC0
+  Mayollo: CC BY 3.0
+  Songkro: CC BY 3.0
+  Doujon: CC0
+  Bocko: CC BY 3.0
+  Ericblender7: CC BY 3.0
+  Celticluis: CC0
+  Starkerg: CC BY 3.0
+  TrueCryer: CC BY 3.0
+  Leximumxii: CC BY 3.0
+  Cgrifter: CC0
+  Jo.3D: CC BY 3.0
+  Mik1190: CC0
+  Rosenth: CC BY 3.0
+  Pyrophorus: CC BY 3.0
+  BigMouse: CC0
+  Ralmon: CC0
+  SEspider: CC0
+  Swapnilrocks98: CC BY 3.0
+  Seavenois: CC0
+  Jeff2207: CC0
+  Dante: CC0
+  Blenderik: CC BY 3.0
+  Simonrepp: CC0
+  BrunoMatheus: CC BY 3.0
+  Bheema: CC BY 3.0
+  Jeffie: CC0
+  DooL: CC BY 3.0
+  Muhtesemozcinar: CC BY 3.0
+  LVlittering: CC BY 3.0
+  Valdps: CC0
+  Sangio: CC0
+  Farcgs: CC BY 3.0
+  Manitislate: CC0
+  Robo3dguy: CC0
+  RegusTtef: CC BY 3.0
+  Miroljub: CC0
+  SonnySee: CC BY 3.0
+  Bgamage: CC BY 3.0
+  GyngaNynja: CC0
+  Bastable: CC0
+  Shivraj: CC0
+  Victorbied: CC BY 3.0
+  North.star: CC BY 3.0
+  LarryStephenRobb: CC BY 3.0
+  Grs: CC0
+  Renderbob: CC BY 3.0
+  Evivivi: CC0
+  MattMump: CC0
+  Betomo16: CC BY 3.0
+  Rameshrj: CC0
+  Elysia: CC0
+  HeraSK: CC BY 3.0
+  Rendars: CC0
+  10000bones: CC0
+  Nad451: CC BY 3.0
+  Marcinc53: CC0
+  Pndrdm & eTeks: CC BY 3.0
+  Mofx: CC0
+  Bhoult: CC0
+  Colkaih: CC0
+  Manakaji: CC0
+  Hermescn: CC BY 3.0
+  Tadine: CC BY 3.0
+  Zema: CC BY 3.0
+
+NASA 3D Resources (https://github.com/nasa/NASA-3D-Resources)
+  NASA: public domain
+
+Google Scanned Objects (https://research.google/blog/scanned-objects-by-google-research-a-dataset-of-3d-scanned-common-household-items/)
+  Google Research: CC BY 4.0
+
+Poimandres market (https://github.com/pmndrs/market-assets)
+  Stanford: CC0
+  MarkLaBarr: CC0
+  Reuben Sotomayor, Alejandro León: CC0
+  Kenney: CC0
+  McGuire Computer Graphics Archive: CC0
+  hugodutra: CC0
+  Creative Trio: CC0
+  sriniwasjha: CC0
+  Sara Vieira: CC0
+  NotDaisuke: CC0
+  ruwo: CC0
+  simonrepp: CC0
+  Alejandro León: CC0
+  Saltedsea: CC0
+  Standford: CC0
+  Blender: CC0
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+NASA material is not copyrighted; NASA does not endorse this app.
