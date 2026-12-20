@@ -3,6 +3,7 @@
 
 import { h, icon } from '../ui.js';
 import { THINGS } from './things.js';
+import { isLibrary, idOf, pictureUrl } from './library.js';
 
 const UNSEEN = new Set(['zone', 'ghost', 'crack']), done = new WeakMap();
 // Draw a mesh seen from the front, a little from the right and above, far triangles first.
@@ -14,5 +15,6 @@ export function drawMesh(mesh, W = 176, H = 132, az = 32, el = 18) {
 const SIGNS = { '@speed': 'air', '@temp': 'heat', '@smoke': 'smoke', '@point': 'target', '@window': 'window', '@door': 'door', '@hole': 'target' };
 export function pictureOf(what, models = {}, cls = 'pic') {
   if (SIGNS[what]) return h('span', { class: cls }, icon(SIGNS[what], cls === 'pic' ? 20 : 34)); if (THINGS[what]) return h('img', { class: cls, src: `/static/img/things/${what}.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(h('span', { class: cls }, icon('cube', 20))) });
+  if (isLibrary(what)) return h('img', { class: cls, src: pictureUrl(idOf(what)), alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(h('span', { class: cls }, icon('cube', 20))) });
   const m = models[what.replace(/^model:/, '')]; if (!m) return h('span', { class: cls }, icon('cube', 20)); if (!done.has(m)) done.set(m, drawMesh(m).toDataURL('image/png')); return h('img', { class: cls, src: done.get(m), alt: '' });
 }

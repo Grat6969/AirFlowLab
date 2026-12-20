@@ -4,8 +4,9 @@
 import { THINGS, plainName } from './things.js';
 import { SPOT, sideOf } from './scene.js';
 import { lenText, tempText, speedText, timeText } from '../units.js';
+import { nameOf } from './library.js';
 
-export const labelOf = (t) => (t ? t.label || THINGS[t.what]?.label || String(t.what).replace(/^model:/, '') : '');
+export const labelOf = (t) => (t ? t.label || THINGS[t.what]?.label || nameOf(t.what) || String(t.what).replace(/^model:/, '') : '');
 export const inSentence = (t) => (t?.label ? t.label : plainName(labelOf(t))); // "window AC", "Christmas tree"
 export const allThings = (s) => [...s.things, ...s.sides.flatMap(q => q.add)];
 export const versionName = (s, k) => s.sides[k]?.label || (s.sides.length > 1 ? `Version ${'ABCD'[k]}` : 'the clip');
