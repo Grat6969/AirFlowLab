@@ -5,7 +5,7 @@ These scripts make `things-N.zip`, the file Clip Studio downloads once (see `air
 From free collections: Polyfork (npm `pengcut-models-*`, CC BY 4.0), the Sweet Home 3D furniture libraries (Ubuntu package `sweethome3d-furniture`; CC BY 3.0 and CC0, not the "nonfree" package), NASA 3D Resources (GitHub), Google Scanned Objects (GitHub `kevinzakka/mujoco_scanned_objects`, CC BY 4.0) and the Poimandres market (GitHub `pmndrs/market-assets`, CC0).
 
 1. `gcc -O3 -march=native -shared -fPIC shapes.c -o libshapes.so` (welding, normals, drawing pictures). Python needs numpy, opencv-python, pillow, DracoPy and meshoptimizer.
-2. Convert each collection: `python poly_rules.py` (checks the Polyfork list), `python build.py`, `python sh3d.py`, `python nasa.py`, `python gso.py`, `python market.py`. Each writes simplified shapes and pictures to `out/`, plus sheets of pictures to look over.
+2. Convert each collection: `python poly_rules.py` (checks the Polyfork list), `python build.py`, `python sh3d.py`, `python nasa.py`, `python gso.py`, `python market.py`. Each writes simplified shapes and pictures to the folder set by `OUT` in build.py (the source folders are set at the top of each script), plus sheets of pictures to look over.
 3. `python final.py` gives everything its plain US name, category, warmth (people, animals, TVs, fridges...) and credit, and leaves out what doesn't belong (fixes.py holds the hand-made corrections; front.py draws everything from the front to catch things facing the wrong way).
 4. `python pack.py` writes `things-N.zip`: `index.json` (names, categories, real sizes in metres, search words, credits), `s/<id>` shapes and `p/<id>.webp` pictures, plus `CREDITS.txt`.
 
