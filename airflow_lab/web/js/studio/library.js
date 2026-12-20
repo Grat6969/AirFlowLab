@@ -95,3 +95,42 @@ export function creditText(ids, short = false) {
   if (short) return '3D models: ' + [...new Set(list.map(c => `${c.by} (${c.lic})`))].join(', ');
   return '3D models (simplified): ' + list.map(c => { const names = [...new Set(c.names)]; return `${names.slice(0, 4).join(', ')}${names.length > 4 ? ' and more' : ''} by ${c.by}${c.source && c.source !== c.by ? ' via ' + c.source : ''} (${c.lic})`; }).join('; ') + '.';
 }
+
+// ---------- the library part of the "Add something" window ----------
+const COVER = { animals: 'Cow', sea: 'Great white shark', bugs: 'Ladybug', dinos: 'T. rex', people: 'Man in a suit', monsters: 'Crystal dragon', cars: 'Police car', planes: 'Airliner', space: 'Space shuttle', furniture: 'Couch, gray', kitchen: 'Refrigerator, gray', food: 'Whole pizza', bath: 'Bathtub, white', lights: 'Lamp, white', tech: 'White laptop', clothes: 'Sneakers', music: 'Acoustic guitar', toys: 'Rocking horse', lab: 'Hospital bed, white', tools: 'Cement mixer on a stand', yard: 'Canvas tent', farm: 'Barn', plants: 'Big tree', street: 'Fire hydrant, red', buildings: 'Suburban house 1', doors: 'Exterior door, red', castle: 'Overflowing treasure chest', holiday: 'Christmas tree, green' };
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c)); return e; };
+// "8 ft long", "1.8 m tall": the biggest side, in the clip's units
+export function sizeText(size, units) {
+  const [w, h, d] = size, big = Math.max(w, h, d), word = big === h && h > 1.05 * Math.max(w, d) ? 'tall' : big === w && w > 1.05 * d ? 'wide' : 'long';
+  if (units === 'us') { const ft = big * 3.28084; return ft < 1 ? `${Math.max(1, Math.round(ft * 12))} in ${word}` : `${ft < 10 ? +ft.toFixed(1) : Math.round(ft)} ft ${word}`; }
+  return big < 1 ? `${Math.max(1, Math.round(big * 100))} cm ${word}` : `${big < 10 ? +big.toFixed(1) : Math.round(big)} m ${word}`;
+}
+let style = false;
+function addStyle() {
+  if (style || !globalThis.document) return; style = true;
+  document.head.append(el('style', {}, `.lib-note { color: var(--soft); margin: 4px 0 12px; } .lib-bar { height: 8px; border-radius: 4px; background: var(--raise2); overflow: hidden; margin: 6px 0 12px; } .lib-bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+.lib-head { display: flex; align-items: baseline; gap: 10px; margin: 16px 0 10px; } .lib-head h3 { margin: 0; } .lib-head span { color: var(--dim); }
+.pickers .lib-card img { background: #10151d; object-fit: contain; } .pickers .lib-card small { display: block; color: var(--dim); font-size: 12px; padding: 0 8px 7px; } .pickers .lib-card span { padding-bottom: 2px; }`));
+}
+// part.show(text, browsing): text typed in the search box; browsing: the "More things" chip is on.
+export function libraryPart({ onPick, units = 'metric', limit = 90 }) {
+  addStyle(); const box = el('div', { class: 'lib' }); let text = '', browsing = false, group = null, failed = '', got = [0, 1];
+  const card = (t) => el('button', { type: 'button', class: 'lib-card', title: `${t.name} (${LIB.groupOf.get(t.group)?.label || ''})`, onclick: () => onPick('model:@' + t.id, t) }, el('img', { src: pictureUrl(t.id), alt: '', loading: 'lazy', decoding: 'async', width: 192, height: 144 }), el('span', {}, t.name), el('small', {}, sizeText(t.size, units)));
+  const tile = (g) => { const rows = LIB.rows.filter(t => t.group === g.key), c = rows.find(t => t.name === COVER[g.key]) || rows[0]; return el('button', { type: 'button', class: 'lib-card', onclick: () => { group = g.key; draw(); } }, el('img', { src: pictureUrl(c.id), alt: '', loading: 'lazy', width: 192, height: 144 }), el('span', {}, g.label), el('small', {}, `${rows.length} things`)); };
+  const head = (title, note, back) => el('div', { class: 'lib-head' }, back ? el('button', { type: 'button', onclick: back }, '‹ Back') : null, el('h3', {}, title), note ? el('span', {}, note) : null);
+  function draw() {
+    box.replaceChildren(); const q = text.trim();
+    if (!LIB.ready) {
+      if (!q && !browsing) return;
+      if (failed) { box.append(head('More things'), el('p', { class: 'lib-note' }, `The library of ready-made things couldn't be downloaded: ${failed}`), el('button', { type: 'button', onclick: () => { failed = ''; start(); draw(); } }, 'Try again')); return; }
+      box.append(head('More things'), el('p', { class: 'lib-note' }, `Getting about 3,000 more things to add, only this once (${Math.round(got[0] / 1e6)} of ${Math.round(got[1] / 1e6) || 44} MB)...`), el('div', { class: 'lib-bar' }, el('i', { style: `width:${Math.round(100 * got[0] / Math.max(1, got[1]))}%` }))); return;
+    }
+    if (q) { const all = findThings(q, null, 2000); if (!all.length) { box.append(head('More things', 'nothing by that name')); return; } box.append(head('More things', all.length > limit ? `best ${limit} of ${all.length}` : `${all.length}`), el('div', { class: 'pickers' }, all.slice(0, limit).map(card))); return; }
+    if (!browsing) return;
+    if (group) { const g = LIB.groupOf.get(group), rows = findThings('', group, 5000); box.append(head(g.label, `${rows.length} things`, () => { group = null; draw(); }), el('div', { class: 'pickers' }, rows.map(card))); return; }
+    box.append(head('More things', `${LIB.rows.length.toLocaleString('en-US')} ready-made things at their real size`), el('div', { class: 'pickers' }, LIB.groups.map(tile)));
+  }
+  let started = false; function start() { if (started && !failed) return; started = true; ensureLibrary((a, b) => { got = [a, b]; if (!LIB.ready) draw(); }).then(() => draw()).catch((e) => { failed = e.message; started = false; draw(); }); }
+  box.show = (q, more) => { if (q !== text) group = null; text = q || ''; browsing = !!more; if (!LIB.ready) start(); draw(); };
+  box.reset = () => { group = null; draw(); }; start(); return box;
+}
