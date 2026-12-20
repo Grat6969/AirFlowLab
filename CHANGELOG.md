@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - **Particle opacity.** A slider next to the particle count, from 0% (gone) to 100% (nothing shows through). 60% is how they looked before. It works live and is saved with the clip.
+- Fixed: particles were missing from the flat view, and from clips where things are cut open, when the scene was big or the detail low.
 
 ## 0.3.0
 

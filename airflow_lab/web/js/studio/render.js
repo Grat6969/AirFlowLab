@@ -272,7 +272,7 @@ fn through(p: vec3f) -> f32 {
   o.a = f * fade * smoothstep(0.02, 0.22, A.w / S.speed) * select(0.0, 1.0, l > 0.02); if (a.w <= 0.0 || b.w <= 0.0) { o.a = 0.0; } o.a *= edge(o.w); if (o.a > 0.01) { o.a *= through(o.w); } return o;
 }
 fn paint(i: SO) -> vec4f {
-  if (V.look.w > 0.5 && dot(V.clip.xyz, i.w) > V.clip.w + 0.02) { return vec4f(0.0); }
+  if (V.look.w > 0.5 && dot(V.clip.xyz, i.w) > V.clip.w + 0.02 + 0.5 * V.dim.w) { return vec4f(0.0); } // those on a sheet ride a quarter cell in front of it
   let e = abs(i.v); let core = 1.0 - smoothstep(V.look.y * 0.35, V.look.y * 0.75 + 0.3, e); let halo = 1.0 - smoothstep(V.look.y * 0.5, V.look.y + 1.0, e);
   var c = vec3f(1.0); var a = i.a * S.bright;
   if (S.tint > 0.0) { // the colour of the air it rides in, kept bright; in wind the untouched stream steps back

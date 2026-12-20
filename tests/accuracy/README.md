@@ -15,6 +15,7 @@ node device.mjs pedfan   # any fan, AC, heater or PC: speed, flow, push and heat
 node flush.mjs       # toilet plume against the laser measurements of Crimaldi et al. (2022)
 node leak.mjs        # a thin sheet (balloon fabric) must not let air through its corners
 node devices_twin.mjs    # ACs, heaters, PCs, a flush: the card's own feedback against the CPU twin
+node particles.mjs       # particles show in every look, at coarse and fine detail, and follow the opacity slider
 ```
 
 Tests use the CPU twin unless `GPU=1` is set. Without a graphics card they take a few minutes each.
