@@ -2,7 +2,7 @@
 import sys, json, io, re, struct, zlib, zipfile, hashlib, math
 from front import unpack
 from build import *
-from fixes import SPIN, ALSO
+from fixes import SPIN, ALSO, GROUP_WORDS
 from final import GROUPS
 VERSION = 1; BITS = 14; TOP = (1 << BITS) - 1; DEST = Path('/home/claude/lib/dist'); DEST.mkdir(exist_ok=True); DAY = (2026, 12, 20, 0, 0, 0)
 SRC = {'polyfork': ('Polyfork', 'https://polyfork.dev'), 'sh3d': ('Sweet Home 3D libraries', 'https://www.sweethome3d.com/free-3d-models/'), 'nasa': ('NASA 3D Resources', 'https://github.com/nasa/NASA-3D-Resources'), 'gso': ('Google Scanned Objects', 'https://research.google/blog/scanned-objects-by-google-research-a-dataset-of-3d-scanned-common-household-items/'), 'market': ('Poimandres market', 'https://github.com/pmndrs/market-assets')}
@@ -19,8 +19,14 @@ def big(raw):
         x = top - v; t[i] = x
         if x >= top: top = x + 1
     return b[:3] + q.T / TOP * (b[3:] - b[:3]), col, t.reshape(-1, 3)
+STOP = {'and', 'the', 'with', 'of', 'in', 'on', 'a', 'an', 'for', 'to'}
+def also(k, n):
+    """does the synonym key k appear in the name n as a word (plurals too)?"""
+    if k == 'saurus': return k in n
+    return re.search(r'(^|[^a-z])' + re.escape(k.strip(', ')) + r'(e?s)?($|[^a-z])', n) is not None
 def words(i):
-    n = i['name'].lower(); w = [i['title'], i.get('tags') or '', dict(GROUPS)[i['group']]] + [v for k, v in ALSO.items() if re.search(r'(^|[^a-z])' + re.escape(k), n)]; have = set(re.findall(r'[a-z0-9]+', n)); return ' '.join(dict.fromkeys(q for q in re.findall(r'[a-z0-9]+', ' '.join(w).lower()) if q not in have and len(q) > 1 and q not in ('and', 'the', 'with', 'of', 'in', 'on')))
+    n = i['name'].lower(); w = [i['title'], i.get('tags') or ''] + [v for k, v in ALSO.items() if also(k, n)]; have = set(re.findall(r'[a-z0-9]+', n)); return ' '.join(dict.fromkeys(q for q in re.findall(r'[a-z0-9]+', ' '.join(w).lower()) if q not in have and len(q) > 1 and q not in STOP))
+def group_words(g, label): return ' '.join(dict.fromkeys(q for q in re.findall(r'[a-z0-9]+', (label + ' ' + GROUP_WORDS.get(g, '')).lower()) if q not in STOP))
 def make(i):
     pos, col, idx = unpack((OUT / 'bin' / (i['key'] + '.bin')).read_bytes()); pos = pos.astype(np.float64); s = SPIN.get(i['name'])
     if s == 'long': p = pos[:, [0, 2]] - pos[:, [0, 2]].mean(0); v = np.linalg.eigh(p.T @ p)[1][:, 1]; v = v if v[1] > 0 else -v; s = -math.degrees(math.atan2(v[0], v[1]))
@@ -38,7 +44,7 @@ def main():
             if i.get('y'): row['y'] = i['y']
             if i['heat']: row['heat'] = i['heat']
             rows.append(row); put(f"s/{i['key']}", raw); put(f"p/{i['key']}.webp", pic, zipfile.ZIP_STORED); tot[0] += len(zlib.compress(raw, 9)); tot[1] += len(pic)
-        index = dict(version=VERSION, groups=GROUPS, sources=SRC, credits=[dict(src=s, by=b, lic=l) for s, b, l in credits], things=rows); put('index.json', json.dumps(index, ensure_ascii=False, separators=(',', ':')))
+        index = dict(version=VERSION, groups=[[g, t, group_words(g, t)] for g, t in GROUPS], sources=SRC, credits=[dict(src=s, by=b, lic=l) for s, b, l in credits], things=rows); put('index.json', json.dumps(index, ensure_ascii=False, separators=(',', ':')))
         put('CREDITS.txt', 'The things in this file were simplified and repacked for AirflowLab from these free collections.\n\n' + '\n'.join(f"{SRC[s][0]} ({SRC[s][1]})\n" + '\n'.join(f"  {b}: {l}" for q, b, l in credits if q == s) + '\n' for s in SRC) + '\nCC BY 4.0: https://creativecommons.org/licenses/by/4.0/\nCC BY 3.0: https://creativecommons.org/licenses/by/3.0/\nCC0: https://creativecommons.org/publicdomain/zero/1.0/\nNASA material is not copyrighted; NASA does not endorse this app.\n')
     data = f.read_bytes(); g = DEST / f'things-{VERSION}.zip'; f.replace(g); print(len(rows), 'things; shapes', round(tot[0] / 1e6, 1), 'MB, pictures', round(tot[1] / 1e6, 1), 'MB, file', round(len(data) / 1e6, 1), 'MB, sha256', hashlib.sha256(data).hexdigest()); json.dump(dict(size=len(data), sha256=hashlib.sha256(data).hexdigest(), count=len(rows)), open(DEST / 'things.json', 'w')); (DEST / 'index.json').write_text(json.dumps(index, ensure_ascii=False))
 if __name__ == '__main__': main()

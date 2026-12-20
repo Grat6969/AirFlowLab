@@ -17,6 +17,7 @@ from .paths import config_dir
 from .scenario import normalize, presets
 from .server import Server, hello
 from .store import Store, summary
+from .library import Library
 from .studio import Studio
 from .updater import Updater
 from .window import open_window
@@ -56,6 +57,7 @@ class AppContext:
     def __init__(self) -> None:
         self.store = Store()
         self.studio = Studio()
+        self.library = Library()
         self.updater = Updater()
         self.jobs: Dict[str, dict] = {}
         self.lock = threading.Lock()

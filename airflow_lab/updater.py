@@ -31,6 +31,7 @@ PACKAGE = "airflow_lab"
 # Files earlier versions shipped by mistake; removed when updating. (Other
 # files in the app folder are never deleted: they could be yours.)
 STALE_FILES: tuple = ()
+APP_TAG = re.compile(r"v?\d+\.\d+\.\d+")
 
 
 def parse_version(text: str) -> tuple:
@@ -81,9 +82,18 @@ class Updater:
         return result
 
     def _latest_version(self) -> str:
-        """Version of the newest GitHub release (its tag, like v0.2.0)."""
+        """Version of the newest GitHub release of the app (its tag, like v0.2.0).
+        Other releases, like the 3D library's things-1, are never the app."""
         rel = json.loads(_download(f"https://api.github.com/repos/{REPO}/releases/latest", 20))
-        self.tag = rel["tag_name"]
+        tag = rel.get("tag_name") or ""
+        if not APP_TAG.fullmatch(tag):
+            listed = json.loads(_download(f"https://api.github.com/repos/{REPO}/releases?per_page=50", 20))
+            tags = [r.get("tag_name") or "" for r in listed if not r.get("draft") and not r.get("prerelease")]
+            tags = [t for t in tags if APP_TAG.fullmatch(t)]
+            if not tags:
+                raise RuntimeError("GitHub lists no app version")
+            tag = max(tags, key=parse_version)
+        self.tag = tag
         return self.tag.lstrip("v")
 
     def apply(self, progress: Callable[[str], None] = lambda msg: None, data: Optional[bytes] = None) -> None:
