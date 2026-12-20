@@ -67,7 +67,7 @@ jobs:
           $out = Join-Path $PWD 'dist'
           $app = Join-Path $out 'AirflowLab'
           New-Item -ItemType Directory -Force $app | Out-Null
-          Get-ChildItem -Force | Where-Object { $_.Name -notin '.git', '.github', 'tests', 'docs', 'dist', 'pytest.ini', '.gitignore' } |
+          Get-ChildItem -Force | Where-Object { $_.Name -notin '.git', '.github', 'tests', 'tools', 'docs', 'dist', 'pytest.ini', '.gitignore' } |
             Copy-Item -Destination $app -Recurse
           # Python: the official python.org build, trimmed to what the app uses.
           $pyHome = Split-Path (Get-Command python).Source
