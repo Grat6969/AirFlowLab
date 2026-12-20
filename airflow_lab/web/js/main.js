@@ -259,7 +259,7 @@ async function runJob(job) {
 // ---------------------------------------------------------------- the room: changes, history, saving
 // Every change goes through here: checked, drawn, saved after a moment, and kept for Undo.
 function changed(from, { keep = true } = {}) {
-  if (S.measure && !S.measure.job && from !== 'spot') cancelMeasure('the room was edited');
+  if (S.measure && !S.measure.job && !S.spot?.running && from !== 'spot') { cancelMeasure('the room was edited'); toast('Stopped the test: the room changed. Start it again when the room is ready.'); }
   if (spotBusy() && from !== 'spot') stopSpots(app, 'the room was changed');
   S.scen = normalizeScenario(S.scen, S.cat);
   if (keep) remember();
