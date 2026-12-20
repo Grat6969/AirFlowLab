@@ -344,7 +344,7 @@ function renderAll() { S.plan.set(S.scen); renderPanels(); }
 
 function buildChrome() {
   fill($('#steps'), STEPS.map(([k, t], i) => h('button', { type: 'button', 'data-step': k, onclick: () => step(k) }, h('i', {}, String(i + 1)), h('span', {}, t))));
-  fill($('#unitsBox'), seg([['us', '°F', null, 'Feet, °F and mph'], ['metric', '°C', null, 'Meters, °C and m/s']], S.units, setUnits, { label: 'Units' }));
+  fill($('#unitsBox'), seg([['us', '°F', null, 'Feet, °F and mph'], ['metric', '°C', null, 'Meters, °C and km/h']], S.units, setUnits, { label: 'Units' }));
   const tool = (id, pic, t, title, fn) => { const b = $('#' + id); b.type = 'button'; b.title = title; b.onclick = fn; fill(b, icon(pic, 18), h('span', {}, t)); };
   tool('btnUndo', 'undo', 'Undo', 'Take back the last change (Ctrl+Z)', undo); tool('btnRedo', 'redo', 'Redo', 'Do it again (Ctrl+Y)', redo); tool('btnHelp', 'help', 'Help', 'How do I...?', () => openHelp(app));
   renderViewBar();
