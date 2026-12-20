@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - **Particle opacity.** A slider next to the particle count, from 0% (gone) to 100% (nothing shows through). 60% is how they looked before. It works live and is saved with the clip.
+- **Detail picks itself.** The new Automatic setting uses as much detail as the clip needs and your graphics card can do in a few minutes. No more "needs a higher detail": drafts and videos always have enough for the number they show.
 - Fixed: particles were missing from the flat view, and from clips where things are cut open, when the scene was big or the detail low.
 
 ## 0.3.0

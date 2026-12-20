@@ -346,11 +346,11 @@ TOOLS: Dict[str, dict] = {
     "make_clip": {
         "fn": tool_make_clip, "read": False,
         "description": "Simulate a clip on the user's GPU and save it as a video file in their Videos folder. Opens the app if needed. Returns the "
-                       "measured numbers, the caption and a picture of the last frame. Try detail 'draft' first to check the set, then 'good' or "
-                       "'best'. Waits up to 50 s; if it isn't done, call check_clip.",
+                       "measured numbers, the caption and a picture of the last frame. Try detail 'draft' first to check the set, then leave detail "
+                       "out: it picks what the clip needs. Waits up to 50 s; if it isn't done, call check_clip.",
         "schema": {"type": "object", "properties": {
             "scene": {"type": "object", "description": "The clip: {title, question, place, things, sides, show, measure, time, ...}. Call clip_guide."},
-            "detail": {"type": "string", "enum": ["draft", "good", "best", "max"]},
+            "detail": {"type": "string", "enum": ["auto", "draft", "good", "best", "max"]},
             "format": {"type": "string", "enum": ["vertical", "portrait", "square", "wide"]},
             "wait": {"type": "number", "description": "Seconds to wait here for it (max 50)"},
         }, "required": ["scene"]}},

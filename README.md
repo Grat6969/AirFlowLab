@@ -35,7 +35,7 @@ any use with a cow in the living room, how much breeze does a shark block, which
    windows, doors and the point where the air is measured. The yellow dot turns, the arrow lifts. **Live air** shows what it does while you move it.
 3. **Compare** up to four versions side by side. Change one thing per side.
 4. **Show** the air of the whole room (colored haze and up to 50,000 particles) or one sheet cut through it.
-5. **Draft preview**, then **Double-check the numbers**: it runs two detail levels and says whether the result holds.
+5. **Draft preview**, then **Double-check the numbers**: it works them out twice, rough and fine, and says whether the result holds.
 6. **Make the video**: 1080 x 1920 (or 4:5, square, 16:9), 30 or 60 fps, H.264, with the title, timer, color scale, numbers and
    result on it. Everything important stays clear of the buttons the apps draw on top. Queue several and walk away.
 7. **Post**: a caption with hashtags, a first comment that lists the setup and what was left out, the upload pages, or a QR code

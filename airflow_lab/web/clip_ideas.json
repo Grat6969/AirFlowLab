@@ -976,7 +976,6 @@
     "run": 1.6,
     "clip": 12
    },
-   "detail": "best",
    "note": "Tunnel tests on real pickups also find only a 1 to 5% difference"
   }
  },
@@ -1087,8 +1086,7 @@
    "time": {
     "run": 0.8,
     "clip": 12
-   },
-   "detail": "best"
+   }
   }
  },
  {
@@ -1739,7 +1737,6 @@
     "run": 45,
     "clip": 12
    },
-   "detail": "best",
    "note": "Parked in a 3.5 mph breeze. Air only: hot seats and sun not included"
   }
  },
@@ -2085,8 +2082,7 @@
    "time": {
     "run": 1200,
     "clip": 13
-   },
-   "detail": "draft"
+   }
   }
  },
  {
@@ -2190,8 +2186,7 @@
    "time": {
     "run": 300,
     "clip": 12
-   },
-   "detail": "draft"
+   }
   }
  },
  {

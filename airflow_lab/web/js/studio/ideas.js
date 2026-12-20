@@ -63,12 +63,12 @@ export const IDEAS = [
     title: 'Tailgate up or down?', question: 'Pickup truck at 65 mph',
     place: { type: 'road', wind: 29 }, things: [{ id: 'truck', what: 'pickup', at: [0, 0] }],
     sides: [{ label: 'Up' }, { label: 'Down', change: { truck: { opts: { tailgate: 'down' } } } }, { label: 'Off', change: { truck: { opts: { tailgate: 'off' } } } }, { label: 'Bed cover', change: { truck: { opts: { cover: true } } } }],
-    measure: { what: 'dragrel', say: 'drag, tailgate up = 100%' }, time: { run: 1.6, clip: 12 }, detail: 'best', note: 'Tunnel tests on real pickups also find only a 1 to 5% difference' } },
+    measure: { what: 'dragrel', say: 'drag, tailgate up = 100%' }, time: { run: 1.6, clip: 12 }, note: 'Tunnel tests on real pickups also find only a 1 to 5% difference' } },
   { id: 'furniture-race', group: 'Wind tunnel', scene: {
     title: 'Which furniture is the most aerodynamic?', question: 'All of it at 60 mph',
     place: { type: 'road', wind: 26.8 }, things: [{ id: 'couch', what: 'couch', at: [0, 0], turn: 270 }, { id: 'tub', what: 'bathtub', at: [0, 0], turn: 0, hide: true }, { id: 'fridge', what: 'fridge', at: [0, 0], hide: true, opts: { on: false } }, { id: 'toilet', what: 'toilet', at: [0, 0], hide: true, opts: { lid: 'down', flush: false } }].map(t => ({ ...t, turn: 270, heat: null })),
     sides: [{ label: 'Couch' }, { label: 'Bathtub', change: { couch: { hide: true }, tub: { hide: false } } }, { label: 'Fridge', change: { couch: { hide: true }, fridge: { hide: false } } }, { label: 'Toilet', change: { couch: { hide: true }, toilet: { hide: false } } }],
-    measure: { what: 'dragcoef', say: 'drag coefficient' }, time: { run: 0.8, clip: 12 }, detail: 'best' } },
+    measure: { what: 'dragcoef', say: 'drag coefficient' }, time: { run: 0.8, clip: 12 } } },
   { id: 'trex-bus', group: 'Wind tunnel', scene: {
     title: 'T. rex vs school bus', question: 'Who fights more wind at 25 mph?',
     place: { type: 'road', wind: 11.2 }, things: [{ id: 'rex', what: 'trex', at: [0, 0] }, { id: 'bus', what: 'bus', at: [0, 0], hide: true }],
@@ -111,7 +111,7 @@ export const IDEAS = [
     title: 'Your truck is 140°F inside', question: 'Which windows cool it fastest?',
     place: { type: 'outdoors', wind: 1.6, air: 35, floor: 'concrete', size: [9.6, 4.2, 5.4] }, things: [{ id: 'truck', what: 'pickup', at: [0, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#b23a32' } }],
     sides: [{ label: 'Driver only' }, { label: 'Both fronts', change: { truck: { opts: { windows: 'front' } } } }, { label: 'Opposite corners', change: { truck: { opts: { windows: 'cross' } } } }, { label: 'All four', change: { truck: { opts: { windows: 'all' } } } }],
-    show: { what: 'heat', look: 'sheet', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, detail: 'best', note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
+    show: { what: 'heat', look: 'sheet', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
   { id: 'xmas-fireplace', group: 'Real answers', scene: {
     title: 'Christmas tree by the fireplace?', question: 'How hot does the top of the tree get',
     place: { type: 'room', size: [5.4, 2.7, 4], air: 21, floor: 'wood' },
@@ -135,13 +135,13 @@ export const IDEAS = [
     place: { type: 'room', size: [3.6, 2.5, 3], air: 27, floor: 'tile' },
     things: [{ id: 'fridge', what: 'fridge', at: [0.7, 0.55], turn: 0, opts: { door: 'closed' } }, { id: 'table', what: 'table', at: [2.5, 1.7] }, { id: 'chair', what: 'chair', at: [1.5, 1.9], turn: 90 }],
     sides: [{ label: 'Door closed' }, { label: 'Door open', change: { fridge: { opts: { door: 'open' } } } }],
-    show: { what: 'heat' }, measure: { what: 'roomtemp', say: 'kitchen average', best: 'low' }, time: { run: 1200, clip: 13 }, detail: 'draft' } },
+    show: { what: 'heat' }, measure: { what: 'roomtemp', say: 'kitchen average', best: 'low' }, time: { run: 1200, clip: 13 } } },
   { id: 'pc-desk', group: 'Real answers', scene: {
     title: 'PC under the desk or on it?', question: '600 watt gaming rig, door shut',
     place: { type: 'room', size: [3.4, 2.4, 3], air: 22, floor: 'carpet' },
     things: [{ id: 'desk', what: 'desk', at: [1.7, 0.5] }, { id: 'mon', what: 'monitor', at: [1.6, 0.35], on: 'desk' }, { id: 'pc', what: 'pctower', at: [2.2, 0.45], turn: 0, opts: { watts: 600 } }, { id: 'chair', what: 'officechair', at: [1.6, 1.25], turn: 180 }, seated('chair', [1.6, 1.25], 180)],
     sides: [{ label: 'Under the desk' }, { label: 'On the desk', change: { pc: { on: 'desk', at: [2.25, 0.5] } } }],
-    show: { what: 'heat', camera: { az: 48 } }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 }, detail: 'draft' } },
+    show: { what: 'heat', camera: { az: 48 } }, measure: { what: 'temp', at: 'you', say: 'air at your face', best: 'low' }, time: { run: 300, clip: 12 } } },
   // ---------------------------------------------------------------- fire, smoke, steam
   { id: 'cake', group: 'Fire and smoke', scene: {
     title: 'Grandma turned 100', question: 'How hot is it a foot above the cake?',

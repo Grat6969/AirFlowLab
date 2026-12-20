@@ -136,8 +136,8 @@ class AppContext:
         if not isinstance(scene, dict):
             raise ValueError("scene must be an object")
         detail, shape = body.get("detail"), body.get("format")
-        if detail not in (None, "draft", "good", "best", "max"):
-            raise ValueError("detail must be draft, good, best or max")
+        if detail not in (None, "auto", "draft", "good", "best", "max"):
+            raise ValueError("detail must be auto, draft, good, best or max")
         if shape not in (None, "vertical", "portrait", "square", "wide"):
             raise ValueError("format must be vertical, portrait, square or wide")
         jid = "j" + str(int(time.time() * 1000)) + os.urandom(2).hex()
