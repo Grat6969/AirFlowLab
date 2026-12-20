@@ -10,79 +10,43 @@
 <meta name="app-token" content="{{TOKEN}}">
 <meta name="app-version" content="{{VERSION}}">
 </head>
-<body class="studio">
+<body class="studio" data-step="pick">
 <header class="top">
   <div class="brand"><img src="/static/img/icon.svg" alt=""><span>AirflowLab</span></div>
-  <nav class="seg where"><a href="/">My room</a><a class="on" href="/studio">Clip Studio</a></nav>
-  <input id="clipName" class="room-name" type="text" spellcheck="false" placeholder="Clip name" title="Name of this clip">
-  <div class="sim-controls">
-    <button id="btnUndo" title="Undo (Ctrl+Z)">Undo</button>
-    <button id="btnSave" title="Keep this clip under My clips">Save clip</button>
-    <button id="btnPart2" title="Copy this clip as a follow-up">Duplicate as Part 2</button>
-  </div>
-  <div id="gpuInfo" class="sim-stats"></div>
+  <nav class="pages" aria-label="Pages"><a href="/"><b>My room</b><small>How the air feels</small></a><a class="on" href="/studio" aria-current="page"><b>Clip Studio</b><small>Make videos</small></a></nav>
+  <nav class="steps" id="steps" aria-label="Steps"></nav>
+  <div class="tools"><span id="saved" class="saved-note"></span><button id="btnUndo"></button><button id="btnRedo"></button><button id="btnHelp"></button></div>
 </header>
 
 <main class="studio-layout">
-  <aside class="left">
-    <nav class="tabs" id="tabs">
-      <button data-tab="ideas" class="on">Ideas</button>
-      <button data-tab="build">Build</button>
-      <button data-tab="claude">Claude</button>
-      <button data-tab="help">Help</button>
-    </nav>
-    <section class="tab on" id="tab-ideas"></section>
-    <section class="tab" id="tab-build"></section>
-    <section class="tab" id="tab-claude"></section>
-    <section class="tab" id="tab-help"></section>
+  <aside class="left" id="left">
+    <section class="tab" id="tab-pick"></section>
+    <section class="tab" id="tab-change" hidden></section>
+    <section class="tab" id="tab-make" hidden></section>
   </aside>
 
   <section class="stage">
-    <div class="stage-bar">
-      <label>Shape <select id="format"></select></label>
-      <label>Detail <select id="detail"></select></label>
-      <label>Frames <select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
-      <label class="chk" title="Shade the parts of the picture TikTok, Reels and Shorts put buttons and captions on"><input type="checkbox" id="chkSafe"> App buttons</label>
-      <label class="chk" title="Show the set the way the solver sees it: as blocks"><input type="checkbox" id="chkBlocks"> Blocks</label>
-    </div>
-    <div class="stage-bar" id="look">
-      <label class="chk" title="Run the clip right here at low detail while you change it. It pauses when you switch to another window."><input type="checkbox" id="chkLive"> Live air</label>
-      <label>Show <select id="lookSel" title="The air of the whole room, or one sheet cut through it"></select></label>
-      <label>Particles <span id="ptBox" class="pt"></span></label>
-      <label>Opacity <span id="opBox" class="pt"></span></label>
-      <button id="btnBig" class="small" title="Only the rooms, as big as they fit: easier for placing things. The video keeps its own shape.">Bigger picture</button>
-    </div>
-    <div class="screen"><canvas id="view" width="540" height="960"></canvas><canvas id="handles"></canvas><video id="player" controls loop playsinline hidden></video><button id="btnBack" hidden>Back to the picture</button></div>
-    <div id="hint" class="hint-line"></div>
-    <div class="run-bar">
-      <button id="btnDraft" title="Quick look at low detail, plays back when done">Draft preview</button>
-      <button id="btnMake" class="primary big">Make the video</button>
-      <button id="btnQueue" title="Add to the list and make them all in one go">Add to queue</button>
-      <button id="btnCheck" title="Work the numbers out twice, rough and fine, and compare">Double-check the numbers</button>
-      <button id="btnStop" class="stop" hidden>Stop</button>
-    </div>
-    <div class="progress" hidden><div></div></div>
-    <div id="status" class="status"></div>
+    <div class="stage-bar" id="look"></div>
+    <div class="screen"><canvas id="view" width="540" height="960"></canvas><canvas id="handles"></canvas><video id="player" controls loop playsinline hidden></video><div id="hint" class="hint-line" role="status"></div></div>
     <div id="warnings" class="clip-warnings"></div>
+    <div class="progress" hidden><div></div></div>
+    <div class="run-bar" id="runBar"></div>
+    <div id="status" class="status" role="status"></div>
   </section>
 
-  <aside class="right">
-    <nav class="tabs" id="rtabs">
-      <button data-rtab="things" class="on">Things</button>
-      <button data-rtab="videos">Videos <span id="nVideos"></span></button>
-    </nav>
-    <section class="tab on" id="rtab-things">
-      <div id="sideTabs" class="side-tabs"></div>
-      <canvas id="plan"></canvas>
-      <div class="plan-hint">Drag things, windows, doors and the measuring point, here or in the picture. Yellow dot: turn.</div>
-      <div class="add-row"><select id="addThing"></select><button id="btnAdd" class="primary">Add</button><button id="btnModel" title="STL, OBJ, PLY or GLB file, such as a phone scan">3D model...</button><input type="file" id="modelFile" accept=".stl,.obj,.ply,.glb" hidden></div>
+  <aside class="right" id="right">
+    <section class="tab" id="rtab-about"></section>
+    <section class="tab" id="rtab-things" hidden>
+      <div id="sideTabs"></div>
+      <canvas id="plan" aria-label="Floor plan, seen from above"></canvas>
+      <button id="btnAddThing" class="wide"></button>
+      <input type="file" id="modelFile" accept=".stl,.obj,.ply,.glb" hidden>
       <ul id="thingList" class="thing-list"></ul>
       <div id="inspector" class="inspector"></div>
     </section>
-    <section class="tab" id="rtab-videos"></section>
+    <section class="tab" id="rtab-videos" hidden></section>
   </aside>
 </main>
-<div id="dialog" class="dialog" hidden><div class="box"></div></div>
 <div class="fatal" id="fatal"><div></div></div>
 <script type="module" src="/static/js/studio/app.js"></script>
 </body>

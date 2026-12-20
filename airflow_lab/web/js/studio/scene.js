@@ -7,7 +7,9 @@
 
 import { spinUp, KIND, MAT, MAX_MATS, AIR, C, cellWord, buildForceList, markSmooth } from './flow.js';
 import { THINGS, buildThing, optionsOf } from './things.js';
-import { Builder, transformed, mul, move, rot, scaleM, fillInside, fillSheet, fillSolid, bounds } from './mesh.js';
+import { Builder, transformed, mul, move, rot, scaleM, fillInside, fillSheet, fillSolid, bounds, hex } from './mesh.js';
+import { checkLooks, thingLooks } from './looks.js';
+import { painted, WALL_CODE } from './paint.js';
 
 export const MAX_PARTICLES = 50000, OPACITY = 0.6; // most particles a picture can have; how solid they are unless someone says otherwise (0 gone, 1 nothing shows through)
 export const DETAIL = { // air cells per side of the clip; effort.js turns them into what a clip really gets
@@ -23,7 +25,8 @@ export const MEASURE = {
   temp: 'Air temperature at a spot', roomtemp: 'Average room temperature', speed: 'Air speed at a spot', smoke: 'Smoke or smell at a spot', escaped: 'Share of smoke that got out', drag: 'Drag', dragrel: 'Drag compared with the first side', dragcoef: 'Drag coefficient (shape only)', lift: 'Lift', none: 'Nothing',
 };
 export const SPOT = ['temp', 'speed', 'smoke']; // measured at a spot that can be placed
-export const FLOORS = { wood: ['#8b6a4a', 1], tile: ['#8f959e', 2], concrete: ['#6d737d', 0], carpet: ['#6a6f86', 0], road: ['#3b3f47', 0], grass: ['#4b7040', 0], snow: ['#cfd9e4', 0], sand: ['#c2a878', 0], studio: ['#3a4150', 0] };
+export const FLOORS = { wood: ['#8b6a4a', 1], tile: ['#8f959e', 2], concrete: ['#6d737d', 0], carpet: ['#6a6f86', 0], road: ['#3b3f47', 0], grass: ['#4b7040', 0], snow: ['#cfd9e4', 0], sand: ['#c2a878', 0], studio: ['#3a4150', 0],
+  parquet: ['#a3794e', 3], checker: ['#e9e6dd', 4], marble: ['#dcd8d1', 5], brick: ['#94533f', 6], dirt: ['#6f5239', 7], water: ['#1d6c9c', 8], ice: ['#bfe3f2', 5], lava: ['#d2481a', 9], moon: ['#8d9096', 10], mars: ['#a9572f', 10], disco: ['#8a7cff', 11], white: ['#eceff2', 0] }; // [color, pattern: see fsFloor in render.js]. Only drawn: the air sees a floor
 const num = (v, d, lo = -1e6, hi = 1e6) => { v = typeof v === 'string' && v.trim() !== '' ? +v : v; return typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const str = (v, d, n = 200) => (typeof v === 'string' ? v.slice(0, n) : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
@@ -46,7 +49,7 @@ export function checkScene(raw, models = {}) {
     let id = str(t.id, '', 40) || what.replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'thing'; if (ids.has(id)) { let n = 2; while (ids.has(id + n)) n++; id += n; } ids.add(id);
     const at = Array.isArray(t.at) ? t.at : [0, 0]; const dflt = model ? null : THINGS[what].heat || null; let heat = t.heat === undefined ? dflt : t.heat;
     if (heat && typeof heat === 'object') heat = heat.temp !== undefined && heat.temp !== null ? { temp: num(heat.temp, 30, -80, 1500) } : { watts: num(heat.watts, 0, -20000, 5e6), radiant: num(heat.radiant, 0.3, 0, 1) }; else heat = null;
-    return { id, what, at: [num(at[0], 0), num(at.length > 2 ? at[2] : at[1], 0)], y: t.y === undefined || t.y === null ? (at.length > 2 ? num(at[1], 0) : null) : num(t.y, 0), on: typeof t.on === 'string' ? t.on.slice(0, 40) : null, turn: num(t.turn, type === 'road' || type === 'tunnel' ? 270 : 0), tip: num(t.tip, 0), roll: num(t.roll, 0), size: num(t.size, 1, 0.01, 100), opts: model ? {} : optionsOf(what, t.opts || {}), heat, smoke: num(t.smoke, 0, 0, 100), hide: t.hide === true, fill: t.fill !== 'hollow' ? 'solid' : 'hollow', label: str(t.label, '', 60) };
+    return { id, what, at: [num(at[0], 0), num(at.length > 2 ? at[2] : at[1], 0)], y: t.y === undefined || t.y === null ? (at.length > 2 ? num(at[1], 0) : null) : num(t.y, 0), on: typeof t.on === 'string' ? t.on.slice(0, 40) : null, turn: num(t.turn, type === 'road' || type === 'tunnel' ? 270 : 0), tip: num(t.tip, 0), roll: num(t.roll, 0), size: num(t.size, 1, 0.01, 100), opts: model ? {} : optionsOf(what, t.opts || {}), heat, smoke: num(t.smoke, 0, 0, 100), hide: t.hide === true, fill: t.fill !== 'hollow' ? 'solid' : 'hollow', label: str(t.label, '', 60), ...thingLooks(t) };
   };
   out.things = (Array.isArray(s.things) ? s.things : []).map(thing).filter(Boolean).slice(0, 80);
   let sides = Array.isArray(s.sides) && s.sides.length ? s.sides : [{ label: '' }]; if (sides.length > 4) { notes.push('A clip can compare up to four sides; I kept the first four.'); sides = sides.slice(0, 4); }
@@ -56,7 +59,7 @@ export function checkScene(raw, models = {}) {
     slice: w.slice === false ? false : { axis: pick(w.slice?.axis, ['x', 'y', 'z'], 'z'), at: num(w.slice?.at, null) }, camera: { az: num(cam.az, null), el: num(cam.el, null, -20, 90), zoom: num(cam.zoom, 1, 0.2, 20), orbit: num(cam.orbit, 6, 0, 360), lens: pick(cam.lens, ['normal', 'wide', 'flat'], 'normal') }, cut: w.cut === true, layout: pick(w.layout, ['auto', 'stack', 'side', 'grid'], 'auto') };
   const m = s.measure || {}; out.measure = { what: pick(m.what, Object.keys(MEASURE), type === 'road' || type === 'tunnel' ? 'drag' : 'roomtemp'), at: Array.isArray(m.at) && m.at.length === 3 ? m.at.map(v => num(v, 0)) : str(m.at, '', 40) || null, radius: num(m.radius, 0.2, 0.01, 50), say: str(m.say, '', 60), best: pick(m.best, ['low', 'high', 'none'], m.what === 'roomtemp' || m.what === 'temp' ? 'none' : 'low'), from: str(m.from, '', 40) || null };
   const t = s.time || {}; out.time = { run: num(t.run, type === 'road' || type === 'tunnel' ? 1.5 : 60, 0.05, 7200), clip: num(t.clip, 12, 3, 60), warm: num(t.warm, type === 'road' || type === 'tunnel' ? null : 0, 0, 3600), hold: num(t.hold, 2.5, 0, 10) };
-  out.units = pick(s.units, ['us', 'metric'], 'us'); out.detail = pick(s.detail, Object.keys(DETAIL), 'auto'); out.note = str(s.note, '', 160); out.result = str(s.result, '', 160); out.caption = str(s.caption, '', 2200); out.comment = s.comment && (s.comment.text || s.comment.user) ? { user: str(s.comment.user, '', 60), text: str(s.comment.text, '', 200) } : null; out.beats = (Array.isArray(s.beats) ? s.beats : []).slice(0, 12).map(b => ({ at: num(b?.at, 0, 0, 60), text: str(b?.text, '', 90), for: num(b?.for, 2, 0.3, 20) })).filter(b => b.text); out.theme = str(s.theme, 'night', 20);
+  out.units = pick(s.units, ['us', 'metric'], 'us'); out.detail = pick(s.detail, Object.keys(DETAIL), 'auto'); out.note = str(s.note, '', 160); out.result = str(s.result, '', 160); out.caption = str(s.caption, '', 2200); out.comment = s.comment && (s.comment.text || s.comment.user) ? { user: str(s.comment.user, '', 60), text: str(s.comment.text, '', 200) } : null; out.beats = (Array.isArray(s.beats) ? s.beats : []).slice(0, 12).map(b => ({ at: num(b?.at, 0, 0, 60), text: str(b?.text, '', 90), for: num(b?.for, 2, 0.3, 20) })).filter(b => b.text); out.theme = str(s.theme, 'night', 20); checkLooks(s, out);
   return { scene: out, notes };
 }
 
@@ -68,7 +71,7 @@ export function sideOf(scene, k) {
 }
 
 // ---------- placing things ----------
-function meshOf(t, models) { if (t.what.startsWith('model:')) { const m = models[t.what.slice(6)]; return { mesh: m, T: { label: t.what.slice(6) }, o: {} }; } return buildThing(t.what, t.opts); }
+function meshOf(t, models) { const q = t.what.startsWith('model:') ? { mesh: models[t.what.slice(6)], T: { label: t.what.slice(6) }, o: {} } : buildThing(t.what, t.opts); return t.color || t.finish ? { ...q, mesh: painted(q.mesh, t.color, t.finish) } : q; }
 // Rest height: on the floor, on another thing ("on": id), hanging from the ceiling, or at y.
 function matrixOf(t, side, models, off) {
   const { T, o } = meshOf(t, models); let y = t.y;
@@ -106,7 +109,7 @@ export function layOut(scene, k, { models = {}, L = null, off = null, prev = nul
   // the spot that is measured: a person's face, just above a thing, or a place of its own
   const spot = (at) => { if (Array.isArray(at)) return at.map((v, a) => v + D.off[a]); const q = placed.find(r => r.t.id === at); if (!q) return null; if (q.t.what === 'person') return pointOf(q.m, HEAD[q.o.pose]); const b = q.box; return [(b.lo[0] + b.hi[0]) / 2, b.hi[1] + 0.15 * q.t.size, (b.lo[2] + b.hi[2]) / 2]; };
   const mark = SPOT.includes(M.what) ? spot(M.at) || D.off.map((v, a) => v + (p.size ? p.size[a] / 2 : 0)) : null;
-  const surfaces = [], E = p.type === 'room' ? 0 : Math.max(...D.L) * 0.6; if (p.type !== 'tunnel') { const F = new Builder(), a = p.type === 'room' ? roomBox.lo : [-E, 0, -E], b = p.type === 'room' ? roomBox.hi : [D.L[0] + E, 0, D.L[2] + E]; F.color(FLOORS[p.floor][0]).boxC((a[0] + b[0]) / 2, -0.004 * Math.max(...D.L), (a[2] + b[2]) / 2, b[0] - a[0], 0.008 * Math.max(...D.L), b[2] - a[2]); surfaces.push({ mesh: F.done(), kind: 'floor' }); }
+  const surfaces = [], E = p.type === 'room' ? 0 : Math.max(...D.L) * 0.6; if (p.type !== 'tunnel') { const F = new Builder(), a = p.type === 'room' ? roomBox.lo : [-E, 0, -E], b = p.type === 'room' ? roomBox.hi : [D.L[0] + E, 0, D.L[2] + E]; F.color(p.floorColor || FLOORS[p.floor][0]).boxC((a[0] + b[0]) / 2, -0.004 * Math.max(...D.L), (a[2] + b[2]) / 2, b[0] - a[0], 0.008 * Math.max(...D.L), b[2] - a[2]); surfaces.push({ mesh: F.done(), kind: 'floor' }); }
   if (p.type === 'room') surfaces.push(...wallMeshes(p, D, holes)); for (const q of placed) surfaces.push({ mesh: q.mesh, kind: 'thing', id: q.t.id });
   return { side, D, placed, roomBox, holes, spot, mark, surfaces };
 }
@@ -225,7 +228,7 @@ function wallMeshes(p, D, holes) {
     const put = (x0, x1, y0, y1, c) => { if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4) return; if (c) b.color(c); else b.color(p.wallColor); const m = (x0 + x1) / 2, q = s < 0 ? -t / 2 : (a === 0 ? W : Z) + t / 2; a === 0 ? b.boxC(o[0] + q, (y0 + y1) / 2, o[2] + m, t, y1 - y0, x1 - x0) : b.boxC(o[0] + m, (y0 + y1) / 2, o[2] + q, x1 - x0, y1 - y0, t); };
     const xs = [...new Set([0, len, ...hs.flatMap(h => [h.x0, h.x1])])].sort((u, v) => u - v); for (let i = 0; i < xs.length - 1; i++) { const m = (xs[i] + xs[i + 1]) / 2, col = hs.filter(h => m > h.x0 && m < h.x1).sort((u, v) => u.y0 - v.y0); let y = 0; for (const h of col) { put(xs[i], xs[i + 1], y, h.y0); y = Math.max(y, h.y1); } put(xs[i], xs[i + 1], y, H); }
     for (const h of hs) { if (h.o.kind === 'hole') continue; const f = 0.045, g = '#e6e2d8'; const q = s < 0 ? -t / 2 : (a === 0 ? W : Z) + t / 2, bar = (x0, x1, y0, y1) => { b.color(g); const m = (x0 + x1) / 2; a === 0 ? b.boxC(o[0] + q, (y0 + y1) / 2, o[2] + m, t * 1.3, y1 - y0, x1 - x0) : b.boxC(o[0] + m, (y0 + y1) / 2, o[2] + q, x1 - x0, y1 - y0, t * 1.3); }; bar(h.x0 - f, h.x0, h.y0, h.y1 + f); bar(h.x1, h.x1 + f, h.y0, h.y1 + f); bar(h.x0 - f, h.x1 + f, h.y1, h.y1 + f); if (h.o.kind === 'window') bar(h.x0 - f, h.x1 + f, h.y0 - f, h.y0); }
-    const nrm = [0, 0, 0]; nrm[a] = s; out.push({ mesh: b.done(), kind: 'wall', out: nrm });
+    const nrm = [0, 0, 0]; nrm[a] = s; const mesh = b.done(), pat = WALL_CODE[p.wallStyle]; if (pat) { const base = hex(p.wallColor); for (let v = 0; v < mesh.col.length; v += 4) if (base.every((q, i) => q === mesh.col[v + i])) mesh.col[v + 3] |= pat << 4; } out.push({ mesh, kind: 'wall', out: nrm });
   }
   return out;
 }

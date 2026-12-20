@@ -21,7 +21,7 @@ const once = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return ca
 
 // ---------- people ----------
 const SHIRTS = ['#3b82c4', '#c2553b', '#4b9b6a', '#8a64b8', '#d19a2e', '#3f4a5c'];
-function personClay(pose, shirt, pants) {
+function personClay(pose, shirt, pants, SKIN, DK) {
   const S = shirt, P = pants, p = [];
   const limb = (a, b, r, r2, c, k = 0.035) => p.push({ a, b, r, r2, c, k });
   if (pose === 'stand' || pose === 'arms') {
@@ -41,7 +41,20 @@ function personClay(pose, shirt, pants) {
   }
   return clay(p, { k: 0.04, res: 84 });
 }
-const person = (b, o) => b.with(o.pose === 'lie' ? rot('y', 180) : move(0, 0, 0), (q) => q.mesh(once(`person|${o.pose}|${o.shirt}`, () => personClay(o.pose, SHIRTS[o.shirt % 6] || SHIRTS[0], '#39404f')))); // lying: head toward the back
+// the head of a person (its middle, up is up, +z is where the face looks), for what is worn on it
+const HEADS = { stand: move(0, 1.64, 0.01), arms: move(0, 1.64, 0.01), sit: move(0, 1.24, 0.02), lie: mul(move(0, 0.11, 0.74), mul(rot('z', 180), rot('x', 90))) };
+const hair = { // shapes around a head of 0.16 x 0.22 x 0.19 m
+  short: (b) => b.ball(0, 0.024, -0.014, 0.087, 0.112, 0.099, 26), long: (b) => b.ball(0, 0.024, -0.014, 0.088, 0.112, 0.1, 26).ball(0, -0.07, -0.062, 0.088, 0.17, 0.05, 22), bun: (b) => b.ball(0, 0.02, -0.014, 0.085, 0.108, 0.098, 26).ball(0, 0.135, -0.05, 0.045, 0.042, 0.045, 18), curly: (b) => { for (let i = 0; i < 34; i++) { const t = 0.12 + 0.88 * (i / 33), a = i * 2.4, y = 0.115 - 0.16 * t, r = 0.088 * Math.sqrt(Math.max(0, 1 - ((y - 0.005) / 0.125) ** 2)); if (Math.sin(a) > 0.35 && y < 0.055) continue; b.ball(r * Math.cos(a), y + 0.012, 1.1 * r * Math.sin(a) - 0.008, 0.034, 0.034, 0.034, 10); } },
+};
+const hats = { // c: the color picked, or the hat's own
+  cap: (b, c) => b.color(c || '#2f5fa8').lathe(0, 0.035, 0, [[0.094, 0], [0.093, 0.035], [0.066, 0.085], [0, 0.1]], 28).with(mul(move(0, 0.037, 0.12), rot('x', 8)), (q) => q.with(scaleM(1, 1, 0.95), (w) => w.cyl(0, 0, 0, 0.075, 0.008, 24))), cowboy: (b, c) => b.color(c || '#8a5a34').with(scaleM(0.9, 1, 1.1), (q) => q.lathe(0, 0.045, 0, [[0, 0], [0.16, 0.012], [0.205, 0.045], [0.2, 0.052], [0.1, 0.024], [0.092, 0.1], [0.075, 0.125], [0, 0.112]], 34)).color('#2b1c12').with(scaleM(0.9, 1, 1.1), (q) => q.lathe(0, 0.068, 0, [[0.103, 0], [0.1015, 0.018]], 30, 0)),
+  party: (b, c) => { b.color(c || '#e0567f').cone(0, 0.07, 0, 0.068, 0.004, 0.17, 24); for (let i = 0; i < 9; i++) { const a = i * 2.4, t = 0.1 + 0.08 * i, r = 0.068 * (1 - t) + 0.003; b.color([YEL, WHITE, '#59b7e8'][i % 3]).ball(r * Math.cos(a), 0.07 + 0.17 * t, r * Math.sin(a), 0.009, 0.009, 0.009, 8); } b.color(YEL).ball(0, 0.245, 0, 0.02, 0.02, 0.02, 14); }, beanie: (b, c) => b.color(c || '#c2553b').lathe(0, 0.018, 0, [[0.096, 0], [0.097, 0.04], [0.09, 0.07], [0.056, 0.108], [0, 0.118]], 28).lathe(0, 0.012, 0, [[0.102, 0], [0.104, 0.034], [0.098, 0.038]], 28).color(WHITE).ball(0, 0.15, 0, 0.026, 0.026, 0.026, 14),
+  top: (b, c) => b.color(c || '#17181c', 'metal').cyl(0, 0.055, 0, 0.145, 0.008, 34).cyl(0, 0.06, 0, 0.088, 0.17, 30).color(RED).lathe(0, 0.066, 0, [[0.0895, 0], [0.0895, 0.028]], 30, 0), chef: (b, c) => { b.color(c || WHITE).cyl(0, 0.045, 0, 0.092, 0.075, 28); for (let i = 0; i < 7; i++) { const a = 6.2832 * i / 7; b.ball(0.06 * Math.cos(a), 0.155, 0.06 * Math.sin(a), 0.055, 0.05, 0.055, 16); } b.ball(0, 0.18, 0, 0.07, 0.05, 0.07, 18); },
+  hard: (b, c) => b.color(c || '#f2c230', 'metal').lathe(0, 0.03, 0, [[0.108, 0], [0.106, 0.03], [0.09, 0.075], [0.05, 0.11], [0, 0.118]], 30).with(scaleM(1, 1, 1.12), (q) => q.cyl(0, 0.03, 0.004, 0.118, 0.008, 30)).rbox(0, 0.075, 0, 0.026, 0.078, 0.17, 0.012), santa: (b, c) => b.color(c || RED).rod([0, 0.04, 0], [0.02, 0.15, -0.03], 0.09, 0.05).rod([0.02, 0.15, -0.03], [0.095, 0.185, -0.075], 0.05, 0.018).color(WHITE).torus(0, 0.045, 0, 0.088, 0.02, 30, 10).ball(0.11, 0.175, -0.08, 0.028, 0.028, 0.028, 14),
+};
+// hair and hats are only drawn: the air goes round the same head with or without them
+const person = (b, o) => b.with(o.pose === 'lie' ? rot('y', 180) : move(0, 0, 0), (q) => { const shirt = o.top || SHIRTS[o.shirt % 6] || SHIRTS[0], pants = o.pants || '#39404f', skin = o.skin || SKIN; q.mesh(once(`person|${o.pose}|${shirt}|${pants}|${skin}`, () => personClay(o.pose, shirt, pants, skin, DK))); // lying: head toward the back
+  if (hair[o.hair] || hats[o.hat]) q.as('look', (w) => w.with(HEADS[o.pose] || HEADS.stand, (k) => { if (hair[o.hair]) { k.color(o.hairColor || '#3b2a1f'); hair[o.hair](k); } if (hats[o.hat]) hats[o.hat](k, o.hatColor); })); });
 
 // ---------- animals ----------
 const beasts = {
@@ -256,7 +269,8 @@ const block = (b, o) => { b.color(o.color || '#aab2bd'); const { w = 1, h = 1, d
 const N = (label, def, min, max, step = 0.1, unit = '') => ({ label, kind: 'num', def, min, max, step, unit });
 const P = (label, def, options) => ({ label, kind: 'pick', def, options });
 const B = (label, def) => ({ label, kind: 'bool', def });
-const COL = (def) => ({ label: 'Color', kind: 'color', def });
+const COL = (def, label = 'Color') => ({ label, kind: 'color', def });
+const L = (o) => ({ ...o, look: true }); // only changes how it looks, not the air
 const speed = (lo, mid, hi) => ({ setting: P('Speed', 'high', ['off', 'low', 'medium', 'high']), _speeds: { off: 0, low: lo, medium: mid, high: hi } });
 const fanAir = (area, dir = [0, 0, 1]) => (o, T) => { const v = T.opts._speeds[o.setting] ?? 3; return v > 0 ? [{ zone: 'blades', fan: true, push: dir, speed: v, area: typeof area === 'function' ? area(o) : area }] : []; };
 
@@ -269,11 +283,11 @@ export const THINGS = {
   plane: { label: 'Small plane', group: 'Vehicles', make: plane },
   rocket: { label: 'Rocket', group: 'Vehicles', make: rocket },
   // thin fabric sits about halfway between the air inside (100) and outside (20)
-  balloon: { label: 'Hot air balloon', group: 'Vehicles', make: balloon, opts: { air: N('Air inside', 100, 20, 120, 5, '°C'), keep: B('Keep that air hot', true), burner: B('Burner on', false), paint: P('Colors', 0, [0, 1, 2]) }, heat: { temp: 60 }, start: (o) => [{ zone: 'hot', temp: o.air }], air: (o) => [...(o.keep ? [{ zone: 'hot', hold: o.air }] : []), ...(o.burner ? [{ zone: 'flame', watts: 150000, push: [0, 1, 0], speed: 3 }] : [])] },
+  balloon: { label: 'Hot air balloon', group: 'Vehicles', make: balloon, opts: { air: N('Air inside', 100, 20, 120, 5, '°C'), keep: B('Keep that air hot', true), burner: B('Burner on', false), paint: L(P('Colors', 0, [0, 1, 2])) }, heat: { temp: 60 }, start: (o) => [{ zone: 'hot', temp: o.air }], air: (o) => [...(o.keep ? [{ zone: 'hot', hold: o.air }] : []), ...(o.burner ? [{ zone: 'flame', watts: 150000, push: [0, 1, 0], speed: 3 }] : [])] },
   ufo: { label: 'Flying saucer', group: 'Vehicles', make: ufo, opts: { thrust: N('Downwash', 0, 0, 25, 1, 'm/s') }, air: (o) => (o.thrust > 0 ? [{ zone: 'jet', vent: 'out', push: [0, -1, 0], speed: o.thrust, area: 0.785 }, { zone: 'top', vent: 'in', push: [0, -1, 0] }] : []) },
   cart: { label: 'Shopping cart', group: 'Vehicles', make: shelfcart },
   // animals and people
-  person: { label: 'Person', group: 'People and animals', make: person, opts: { pose: P('Pose', 'stand', ['stand', 'arms', 'sit', 'lie']), shirt: P('Shirt', 0, [0, 1, 2, 3, 4, 5]) }, lap: (o) => (o.pose === 'sit' ? 0.46 : 0), heat: { watts: 75, radiant: 0.45 } }, // lap: sitting, the feet are at 0 and the seat is this high
+  person: { label: 'Person', group: 'People and animals', make: person, opts: { pose: P('Pose', 'stand', ['stand', 'arms', 'sit', 'lie']), shirt: L(P('Shirt', 0, [0, 1, 2, 3, 4, 5])), top: COL('', 'Shirt color'), pants: COL('', 'Pants'), skin: COL('', 'Skin'), hair: L(P('Hair', 'none', ['none', 'short', 'long', 'bun', 'curly'])), hairColor: COL('', 'Hair color'), hat: L(P('Hat', 'none', ['none', 'cap', 'cowboy', 'party', 'beanie', 'top', 'chef', 'hard', 'santa'])), hatColor: COL('', 'Hat color') }, lap: (o) => (o.pose === 'sit' ? 0.46 : 0), heat: { watts: 75, radiant: 0.45 } }, // lap: sitting, the feet are at 0 and the seat is this high
   dog: { label: 'Dog', group: 'People and animals', make: beast('dog'), heat: { watts: 40, radiant: 0.45 } },
   cow: { label: 'Cow', group: 'People and animals', make: beast('cow'), heat: { watts: 900, radiant: 0.45 } },
   trex: { label: 'T. rex', group: 'People and animals', make: beast('trex') },

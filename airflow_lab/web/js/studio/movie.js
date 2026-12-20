@@ -63,7 +63,7 @@ export async function makeMovie(director, { makeCanvas, sound = null, coverAt = 
     const ae = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => { failed = e; } }); ae.configure(a.cfg); const n = Math.ceil(seconds * 48000), L = sound ? sound.getChannelData(0) : null, R = sound ? sound.getChannelData(sound.numberOfChannels > 1 ? 1 : 0) : null;
     for (let o = 0; o < n; o += 4800) { const m = Math.min(4800, n - o), d = new Float32Array(2 * m); if (L) { d.set(L.subarray(o, o + m), 0); d.set(R.subarray(o, o + m), m); } const q = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: m, numberOfChannels: 2, timestamp: Math.round(o / 48000 * 1e6), data: d }); ae.encode(q); q.close(); } await ae.flush(); ae.close();
   }
-  const coverK = Math.max(0, Math.min(total - 1, Math.round((coverAt ?? (D.frames / fps + Math.min(1.2, D.hold / fps * 0.6))) * fps))); let cover = null;
+  const coverK = Math.max(0, Math.min(total - 1, Math.round((coverAt ?? (((D.lead || 0) + D.frames) / fps + Math.min(1.2, D.hold / fps * 0.6))) * fps))); let cover = null;
   for (let k = 0; k < total; k++) {
     if (cancelled()) { D.stop = true; try { ve.close(); } catch { /* fine */ } return null; } if (failed) throw failed;
     await D.frame(k, c); const f = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) }); ve.encode(f, { keyFrame: k % (2 * fps) === 0 }); f.close(); if (k === coverK) cover = await toBlob(canvas, type); onFrame?.(k + 1, total, canvas);
