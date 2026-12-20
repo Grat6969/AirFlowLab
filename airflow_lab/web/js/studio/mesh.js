@@ -318,13 +318,13 @@ export function fillSolid(mesh, start, count, g, mark) {
 }
 
 // ---------- importing 3D models ----------
-function finish(pos, idx, col, nrm) {
+function finish(pos, idx, col, nrm, keep = false) { // keep: col's fourth byte is a finish (glass, metal, glow) to keep
   if (!nrm) { // area-weighted normals on welded positions, split at sharp edges by using face normals when far off
     const key = new Map(), w = new Uint32Array(pos.length / 3); for (let v = 0; v < w.length; v++) { const k = `${pos[3 * v].toFixed(5)},${pos[3 * v + 1].toFixed(5)},${pos[3 * v + 2].toFixed(5)}`; let q = key.get(k); if (q === undefined) key.set(k, q = v); w[v] = q; }
     const acc = new Float32Array(pos.length), P = [], N = [], C = [], I = [];
     const fn = (t) => { const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, u = [0, 1, 2].map(i => pos[b + i] - pos[a + i]), v = [0, 1, 2].map(i => pos[c + i] - pos[a + i]); return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
     for (let t = 0; t < idx.length; t += 3) { const n = fn(t); for (let e = 0; e < 3; e++) for (let c = 0; c < 3; c++) acc[3 * w[idx[t + e]] + c] += n[c]; }
-    for (let t = 0; t < idx.length; t += 3) { const f = fn(t), l = Math.hypot(...f) || 1; for (let e = 0; e < 3; e++) { const v = idx[t + e], q = 3 * w[v], L = Math.hypot(acc[q], acc[q + 1], acc[q + 2]) || 1; let n = [acc[q] / L, acc[q + 1] / L, acc[q + 2] / L]; if ((n[0] * f[0] + n[1] * f[1] + n[2] * f[2]) / l < 0.6) n = f.map(x => x / l); P.push(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]); N.push(...n); C.push(...(col ? [col[4 * v], col[4 * v + 1], col[4 * v + 2], 0] : [196, 200, 208, 0])); I.push(I.length); } }
+    for (let t = 0; t < idx.length; t += 3) { const f = fn(t), l = Math.hypot(...f) || 1; for (let e = 0; e < 3; e++) { const v = idx[t + e], q = 3 * w[v], L = Math.hypot(acc[q], acc[q + 1], acc[q + 2]) || 1; let n = [acc[q] / L, acc[q + 1] / L, acc[q + 2] / L]; if ((n[0] * f[0] + n[1] * f[1] + n[2] * f[2]) / l < 0.6) n = f.map(x => x / l); P.push(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]); N.push(...n); C.push(...(col ? [col[4 * v], col[4 * v + 1], col[4 * v + 2], keep ? col[4 * v + 3] : 0] : [196, 200, 208, 0])); I.push(I.length); } }
     return { pos: new Float32Array(P), nrm: new Float32Array(N), col: new Uint8Array(C), idx: new Uint32Array(I), parts: [{ start: 0, count: I.length, role: 'solid', zone: null, k: 0, thin: Infinity, messy: true }] };
   }
   if (!col) { col = new Uint8Array(pos.length / 3 * 4); for (let i = 0; i < col.length; i += 4) { col[i] = 196; col[i + 1] = 200; col[i + 2] = 208; } }
@@ -383,6 +383,20 @@ async function readGLB(buf, decodeImage) {
   return [new Float32Array(P), new Uint32Array(I), new Uint8Array(C)];
 }
 // Read a model file. Result stands on the floor, centred, longest side `size` metres (or its own size when that is plausible).
+// A thing from the library (made by tools/things/pack.py, "AFT2"): corners on a 14-bit grid inside
+// the box, stored as differences; colours (with the finish) as differences; and each triangle's
+// corners as how far back they are from the newest corner so far. Feet on the floor, centred.
+export function unpackThing(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf); if (u.length < 36 || dv.getUint32(0, true) !== 0x32544641) throw new Error('not a library shape');
+  const n = dv.getUint32(4, true), m = dv.getUint32(8, true), lo = [0, 1, 2].map(i => dv.getFloat32(12 + 4 * i, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + 4 * i, true)), nb = n < 32768 ? 2 : 3;
+  if (u.length < 36 + 10 * n + 3 * nb * m) throw new Error('library shape cut short');
+  const pos = new Float32Array(3 * n), col = new Uint8Array(4 * n), idx = new Uint32Array(3 * m); let p = 36;
+  for (let a = 0; a < 3; a++) { const k = (hi[a] - lo[a]) / 16383; let q = 0; for (let v = 0; v < n; v++) { const z = u[p + v] | u[p + n + v] << 8; q += (z >>> 1) ^ -(z & 1); pos[3 * v + a] = lo[a] + q * k; } p += 2 * n; }
+  for (let c = 0; c < 4; c++) { let q = 0; for (let v = 0; v < n; v++) { q = (q + u[p + v]) & 255; col[4 * v + c] = q; } p += n; }
+  let top = 0; for (let t = 0; t < m; t++) for (let e = 0; e < 3; e++) { let w = 0; for (let b = 0; b < nb; b++) w |= u[p + (3 * b + e) * m + t] << (8 * b); const x = top - ((w >>> 1) ^ -(w & 1)); if (x < 0 || x >= n) throw new Error('library shape is damaged'); idx[3 * t + e] = x; if (x >= top) top = x + 1; }
+  const mid = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; for (let v = 0; v < pos.length; v++) pos[v] -= mid[v % 3];
+  const mesh = finish(pos, idx, col, null, true); mesh.size = hi.map((v, c) => v - lo[c]); return mesh;
+}
 export async function importModel(name, buf, { decodeImage = null, up = null, size = null, maxTris = 400000 } = {}) {
   const ext = name.toLowerCase().split('.').pop(); let r;
   if (ext === 'stl') r = readSTL(buf); else if (ext === 'obj') r = readOBJ(new TextDecoder().decode(buf)); else if (ext === 'ply') r = readPLY(buf); else if (ext === 'glb' || ext === 'gltf') r = await readGLB(buf, decodeImage);

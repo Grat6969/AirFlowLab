@@ -179,6 +179,7 @@ class Server:
             return ctx.apply_update()
 
         self._add_studio_routes()
+        self._add_library_routes()
 
         @r("POST", "/api/log")
         def page_log(req, m, q, body):
@@ -239,6 +240,16 @@ class Server:
             from .studio import KINDS
 
             return FileOut(studio.media(m.group(1), arg(q, "kind")), KINDS.get(arg(q, "kind"), ""))
+
+    def _add_library_routes(self) -> None:
+        """The library of ready-made 3D things (see library.py)."""
+        lib, r = self.ctx.library, self.route
+        r("GET", "/api/library/state")(lambda req, m, q, body: lib.state())
+        r("POST", "/api/library/get")(lambda req, m, q, body: lib.get())
+        r("GET", "/api/library/index")(lambda req, m, q, body: Raw(lib.index(), "application/json; charset=utf-8", {"Cache-Control": "no-store"}))
+        r("GET", r"/api/library/shape/([a-z0-9-]+)")(lambda req, m, q, body: Raw(lib.shape(m.group(1)), "application/octet-stream", {"Cache-Control": "no-cache"}))
+        r("GET", r"/api/library/picture/([a-z0-9-]+)")(lambda req, m, q, body: Raw(lib.picture(m.group(1)), "image/webp", {"Cache-Control": "private, max-age=604800"}))
+        r("GET", "/api/library/credits")(lambda req, m, q, body: Raw(lib.credits().encode("utf-8"), "text/plain; charset=utf-8"))
 
     def _handler_class(self):
         server = self

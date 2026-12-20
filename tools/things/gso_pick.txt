@@ -1,0 +1,76 @@
+Schleich_African_Black_Rhino|Rhino|animals|3.7
+Schleich_Bald_Eagle|Bald eagle|animals|1.0
+Schleich_Hereford_Bull|Bull|animals|2.6
+Schleich_Lion_Action_Figure|Lifelike lion|animals|2.6
+Breyer_Horse_Of_The_Year_2015|Lifelike horse|animals|2.5
+Racoon|Plush raccoon|toys|
+Squirrel|Plush squirrel|toys|
+Elephant|Toy elephant|toys|
+Shark|Toy shark|toys|
+Dog|Toy dog|toys|
+Schleich_Allosaurus|Allosaurus|dinos|8.5
+Schleich_Spinosaurus_Action_Figure|Spinosaurus|dinos|14
+Schleich_Therizinosaurus_ln9cruulPqc|Therizinosaurus|dinos|9.5
+Dino_3|Lifelike T. rex|dinos|12.3
+Dino_4|Styracosaurus|dinos|5.5
+Dino_5|Lifelike triceratops|dinos|8
+Weisshai_Great_White_Shark|Great white shark|sea|4.8
+Sootheze_Toasty_Orca|Plush orca|toys|
+Sootheze_Cold_Therapy_Elephant|Plush elephant|toys|
+Schleich_S_Bayala_Unicorn_70432|Unicorn|monsters|2.5
+Animal_Planet_Foam_2Headed_Dragon|Two-headed dragon|monsters|5
+Black_Decker_CM2035B_12Cup_Thermal_Coffeemaker|Coffeemaker|kitchen|
+Black_Decker_Stainless_Steel_Toaster_4_Slice|4-slice toaster|kitchen|
+Aroma_Stainless_Steel_Milk_Frother_2_Cup|Milk frother|kitchen|
+JA_Henckels_International_Premio_Cutlery_Block_Set_14Piece|Knife block|kitchen|
+Calphalon_Kitchen_Essentials_12_Cast_Iron_Fry_Pan_Black|White serving bowl|kitchen|
+Chefmate_8_Frypan|Frying pan|kitchen|
+Nordic_Ware_Original_Bundt_Pan|Bundt pan|kitchen|
+Corningware_CW_by_Corningware_3qt_Oblong_Casserole_Dish_Blue|Casserole dish|kitchen|
+Cole_Hardware_Mug_Classic_Blue|Teal mug|kitchen|
+Room_Essentials_Mug_White_Yellow|Yellow mug|kitchen|
+Cole_Hardware_Deep_Bowl_Good_Earth_1075|Deep bowl|kitchen|
+Cole_Hardware_Bowl_Scirocco_YellowBlue|Painted bowl|kitchen|
+Room_Essentials_Dish_Drainer_Collapsible_White|Dish rack|kitchen|
+Rubbermaid_Large_Drainer|Dish drainer|kitchen|
+Sushi_Mat|Sushi mat|kitchen|
+Remington_TStudio_Hair_Dryer|Hair dryer|bath|
+Circo_Fish_Toothbrush_Holder_14995988|Turtle toothbrush holder|bath|
+Razer_BlackWidow_Ultimate_2014_Mechanical_Gaming_Keyboard|Gaming keyboard|tech|
+Razer_Naga_MMO_Gaming_Mouse|Gaming mouse|tech|
+JBL_Charge_Speaker_portable_wireless_wired_Green|Bluetooth speaker|tech|
+Nikon_1_AW1_w11275mm_Lens_Silver|Camera lens|tech|
+Crosley_Alarm_Clock_Vintage_Metal|Alarm clock|furniture|
+Hefty_Waste_Basket_Decorative_Bronze_85_liter|Wastebasket|furniture|
+Closetmaid_Premium_Fabric_Cube_Red|Fabric storage cube|furniture|
+Curver_Storage_Bin_Black_Small|Storage bin|furniture|
+Smith_Hawken_Woven_BasketTray_Organizer_with_3_Compartments_95_x_9_x_13|Woven basket|furniture|
+Markings_Desk_Caddy|Desk caddy|tech|
+Ecoforms_Plant_Container_12_Pot_Nova|Planter pot|plants|
+Ecoforms_Garden_Pot_GP16ATurquois|Turquoise garden pot|plants|
+Ecoforms_Planter_Pot_GP12AAvocado|Green planter pot|plants|
+Down_To_Earth_Orchid_Pot_Ceramic_Red|Red orchid pot|plants|
+Jansport_School_Backpack_Blue_Streak|School backpack|clothes|
+Olive_Kids_Robots_Pencil_Case|Pencil case|tech|
+DPC_Handmade_Hat_Brown|Brown hat|clothes|
+DPC_tropical_Trends_Hat|Sun hat|clothes|
+Great_Jones_Wingtip|Dress shoe|clothes|
+Chelsea_lo_fl_rdheel_nQ0LPNF1oMw|High heel|clothes|
+ASICS_GEL1140V_WhiteRoyalSilver|Running shoe|clothes|
+Mens_Santa_Cruz_Thong_in_Tan_r59C69daRPh|Flip-flop|clothes|
+MARTIN_WEDGE_LACE_BOOT|Lace-up boot|clothes|
+HeavyDuty_Flashlight|Heavy flashlight|tools|
+Cole_Hardware_Hammer_Black|Black hammer|tools|
+Craftsman_Grip_Screwdriver_Phillips_Cushion|Phillips screwdriver|tools|
+TOOL_BELT|Toy tool belt|toys|
+Ocedar_Snap_On_Dust_Pan_And_Brush_1_ct|Dustpan and brush|bath|
+Cole_Hardware_School_Bell_Solid_Brass_38|School bell|music|
+Air_Hogs_Wind_Flyers_Set_Airplane_Red|Toy plane|toys|
+HELICOPTER|Wooden toy helicopter|toys|
+SPEED_BOAT|Toy speedboat|toys|
+SCHOOL_BUS|Toy school bus|toys|
+CASTLE_BLOCKS|Castle blocks|toys|
+Grreat_Choice_Dog_Double_Dish_Plastic_Blue|Dog bowls|animals|
+Spritz_Easter_Basket_Plastic_Teal|Easter basket|holiday|
+ProSport_Harness_to_Booster_Seat|Plate of salad|food|
+Fisher_price_Classic_Toys_Buzzy_Bee|Pull-along bee|toys|

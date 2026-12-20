@@ -301,6 +301,36 @@ def tool_check_clip(store: Store, args: dict):
     return _clip_answer(info, str(args.get("job_id")), float(args.get("wait") or MAX_WAIT))
 
 
+def tool_find_things(store: Store, args: dict) -> str:
+    """Search the library of ready-made 3D things; starts its one-time download when it isn't here."""
+    from .library import Library
+
+    lib = Library()
+    if lib.state()["state"] != "ready":
+        st = _call(ensure_app(), "POST", "/api/library/get", {})
+        if st["state"] != "ready":
+            done = f"{st['got'] / 1e6:.0f} of {st['size'] / 1e6:.0f} MB" if st["state"] == "getting" else st.get("error") or "not started"
+            return (f"The library of {st['count']:,} ready-made 3D things is downloading once ({done}). "
+                    "Call find_things again in a minute. Meanwhile the built-in things in clip_guide work.")
+    text, limit = str(args.get("text") or "").strip(), min(int(args.get("limit") or 20), 60)
+    if not text:
+        return "Categories: " + ", ".join(label for _, label, _ in lib.groups()) + ". Search with a word, like cow, couch or school bus."
+    rows = lib.find(text, limit)
+    if not rows:
+        return f"Nothing in the library matches '{text}'. Try a simpler word, or a built-in thing from clip_guide."
+    out = []
+    for t in rows:
+        item = {"what": "model:@" + t["id"], "label": t["name"], "category": t["label"], "size_m": t["size"]}
+        if t.get("y"):
+            item["y"] = t["y"]
+        if t.get("heat"):
+            item["heat"] = t["heat"]
+        out.append(item)
+    return ("Put one in a clip's things like a built-in thing: {\"what\": <what>, \"label\": <label>, \"at\": [x, z]} plus "
+            "\"y\" and \"heat\" when given (people and animals give off body heat). Sizes are real, in metres (width, height, "
+            "length; it faces +z), so keep \"size\": 1. Credits for the video are added on their own.\n" + json.dumps(out, indent=1))
+
+
 SCEN_SCHEMA = {"type": "object", "description": "A full room: {name, room:{...}, person:{...}, objects:[...], sim:{quality}}. Call get_guide for every field."}
 TOOLS: Dict[str, dict] = {
     "get_guide": {"fn": tool_guide, "read": True,
@@ -354,6 +384,11 @@ TOOLS: Dict[str, dict] = {
             "format": {"type": "string", "enum": ["vertical", "portrait", "square", "wide"]},
             "wait": {"type": "number", "description": "Seconds to wait here for it (max 50)"},
         }, "required": ["scene"]}},
+    "find_things": {"fn": tool_find_things, "read": True,
+                    "description": "Search AirflowLab's library of about 3,000 ready-made 3D things at real size (animals, people, cars, planes, "
+                                   "furniture, food, toys...) to put in a clip. Returns what to write in the clip for each match.",
+                    "schema": {"type": "object", "properties": {"text": {"type": "string", "description": "What to look for, like 'cow' or 'school bus'"},
+                                                              "limit": {"type": "number", "description": "Most matches to return (default 20)"}}}},
     "check_clip": {"fn": tool_check_clip, "read": True, "description": "Wait for (and get) a clip started by make_clip.",
                    "schema": {"type": "object", "properties": {"job_id": {"type": "string"}, "wait": {"type": "number"}}, "required": ["job_id"]}},
 }

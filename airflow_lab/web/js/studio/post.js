@@ -4,17 +4,18 @@
 import { THINGS, plainName } from './things.js';
 import { FLOORS, SHOW, MEASURE, DETAIL } from './scene.js';
 import { showValue, toUnit } from './frame.js';
+import { nameOf, libraryIds, creditText } from './library.js';
 
 const T = (v, u) => Math.round(toUnit.temp(v, u)) + (u === 'us' ? '°F' : '°C');
 const V = (v, u) => showValue('speed', v, u);
 const M = (v, u) => (u === 'us' ? (v * 3.28084 >= 10 ? Math.round(v * 3.28084) : +(v * 3.28084).toFixed(1)) + ' ft' : (v >= 10 ? Math.round(v) : +v.toFixed(1)) + ' m');
-const label = (t) => (t.label || (t.what.startsWith('model:') ? t.what.slice(6) : THINGS[t.what]?.label) || t.what);
+const label = (t) => (t.label || nameOf(t.what) || (t.what.startsWith('model:') ? t.what.slice(6) : THINGS[t.what]?.label) || t.what);
 
 export function hashtagsFor(s, mine = '') {
   const tags = []; if (s.place.type === 'tunnel' || s.place.type === 'road') tags.push('#aerodynamics', '#windtunnel'); else if (s.show.what === 'smoke') tags.push('#smoke'); else if (s.things.some(t => ['windowac', 'minisplit', 'heater', 'boxfan', 'pedfan', 'ceilfan', 'radiator'].includes(t.what))) tags.push('#hvac');
   tags.push('#physics', '#simulation', '#engineering', '#cfd'); const own = mine.split(/[\s,]+/).filter(Boolean).map(t => (t[0] === '#' ? t : '#' + t)); return [...new Set([...own, ...tags])].slice(0, 6).join(' ');
 }
-export function captionFor(s, result, tags) { const q = [s.title, s.question].filter(Boolean).map(t => (/[.?!]$/.test(t) ? t : t + '.')).join(' '); return `${q}\n\n${tags}`.trim() + (result ? '' : ''); }
+export function captionFor(s, result, tags) { const q = [s.title, s.question].filter(Boolean).map(t => (/[.?!]$/.test(t) ? t : t + '.')).join(' '), credit = creditText(libraryIds(s), true); return `${q}${credit ? '\n\n' + credit : ''}\n\n${tags}`.trim() + (result ? '' : ''); }
 
 // The pinned comment: what was simulated, what came out, what was left out.
 export function setupNotes(s, info = {}) {
@@ -23,7 +24,7 @@ export function setupNotes(s, info = {}) {
   const power = []; for (const t of [...s.things, ...s.sides.flatMap(q => q.add)]) { const D = THINGS[t.what], n = plainName(label(t)); for (const e of D?.air ? D.air(t.opts, D) : []) { if (e.watts) power.push(e.dry ? `${n} rated ${t.opts.btu.toLocaleString('en-US')} BTU/h, of which ${Math.round(-e.watts).toLocaleString('en-US')} W cools the air and the rest dries it` : `${n} ${e.watts < 0 ? `removes ${Math.round(-e.watts).toLocaleString('en-US')} W` : `${Math.round(e.watts).toLocaleString('en-US')} W into the air`}`); if (e.speed && e.push && !/ac|split/.test(t.what)) power.push(`${n} blows ${V(e.speed, u)}`); if (e.hold !== undefined) power.push(`${n} air held at ${T(e.hold, u)}`); } if (t.heat?.watts) power.push(`${n} ${Math.round(t.heat.watts * (1 - t.heat.radiant)).toLocaleString('en-US')} W into the air`); if (t.heat?.temp !== undefined) power.push(`${n} surface ${T(t.heat.temp, u)}`); } const uniq = p.type === 'road' || p.type === 'tunnel' ? [] : [...new Set(power)].slice(0, 7); if (uniq.length) { const t = uniq.join(', '); o.push(t[0].toUpperCase() + t.slice(1) + '.'); }
   if (info.values?.length) o.push('Result: ' + info.values.map((v, i) => `${s.sides[i]?.label ? s.sides[i].label + ' ' : ''}${v}`).join(', ') + '.');
   const cells = info.cells ? `${info.cells >= 1e6 ? (info.cells / 1e6).toFixed(1) + ' million' : Math.round(info.cells / 1000) + ',000'} air cells${info.dx ? ` of ${u === 'us' ? +(info.dx * 39.37).toFixed(1) + ' in' : +(info.dx * 100).toFixed(1) + ' cm'}` : ''}` : ''; o.push(`3D large-eddy simulation (lattice Boltzmann) on my own PC${cells ? `, ${cells}` : ''}.`);
-  const not = []; if (p.type === 'room' && s.show.what === 'heat') not.push('heat radiating straight from surface to surface', 'heat leaking through walls'); if (p.type === 'outdoors' && s.show.what === 'heat') not.push('sunshine'); if (s.show.what === 'smoke') not.push('particles settling or drying out'); if ((p.type === 'road' || p.type === 'tunnel') && [...s.things, ...s.sides.flatMap(q => q.add)].some(t => ['semi', 'pickup', 'car', 'bus'].includes(t.what))) not.push('spinning wheels', 'engine airflow'); if (not.length) o.push(`Not included: ${not.join(', ')}.`); return o.join('\n');
+  const not = []; if (p.type === 'room' && s.show.what === 'heat') not.push('heat radiating straight from surface to surface', 'heat leaking through walls'); if (p.type === 'outdoors' && s.show.what === 'heat') not.push('sunshine'); if (s.show.what === 'smoke') not.push('particles settling or drying out'); if ((p.type === 'road' || p.type === 'tunnel') && [...s.things, ...s.sides.flatMap(q => q.add)].some(t => ['semi', 'pickup', 'car', 'bus'].includes(t.what))) not.push('spinning wheels', 'engine airflow'); if (not.length) o.push(`Not included: ${not.join(', ')}.`); const credit = creditText(libraryIds(s)); if (credit) o.push(credit); return o.join('\n');
 }
 
 // ---------- for Claude ----------
