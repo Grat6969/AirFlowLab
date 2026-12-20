@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.1
+
+- **Particle opacity.** A slider next to the particle count, from 0% (gone) to 100% (nothing shows through). 60% is how they looked before. It works live and is saved with the clip.
+
 ## 0.3.0
 
 **Clip Studio** uses the whole graphics card, shows the whole room, and lets you move everything with the mouse.

@@ -39,7 +39,7 @@
 #btnBig.on { background: #5a4a14; border-color: #ffcf3f; }
 .screen #btnBack { position: absolute; right: 10px; top: 6px; background: rgba(20, 26, 36, .9); }
 .hint-line { color: var(--dim); font-size: 12px; min-height: 16px; text-align: center; }
-.pt { display: inline-flex; gap: 6px; align-items: center; } .pt-slide { width: 120px; } .studio .form .ctl .pt-slide { width: 96px; } .studio input.pt-num { width: 72px; }
+.pt { display: inline-flex; gap: 6px; align-items: center; } .pt-slide { width: 100px; } .studio .form .ctl .pt-slide { width: 96px; } .studio input.pt-num { width: 72px; } .op-slide { width: 76px; } .studio .form .ctl .op-slide { width: 96px; } .op-num { min-width: 34px; color: var(--dim); font-size: 12px; }
 .screen canvas { cursor: grab; touch-action: none; } .screen canvas.busy { cursor: default; }
 .screen [hidden], .progress[hidden], .run-bar [hidden] { display: none; }
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--dim); }

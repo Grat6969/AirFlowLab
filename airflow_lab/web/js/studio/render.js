@@ -251,7 +251,7 @@ fn velAt(p: vec3f) -> vec3f {
 const STREAK = VIEW + HAZE + /* wgsl */`
 @group(1) @binding(0) var<storage, read> trail: array<vec4f>;
 @group(1) @binding(1) var<storage, read> age: array<vec2f>;
-struct SI { head: f32, speed: f32, bright: f32, tint: f32, depth: f32, p0: f32, p1: f32, p2: f32 };
+struct SI { head: f32, speed: f32, bright: f32, tint: f32, depth: f32, solid: f32, p1: f32, p2: f32 };
 @group(1) @binding(2) var<uniform> S: SI;
 struct SO { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) v: f32, @location(2) w: vec3f };
 // how much of a particle still shows through the haze between it and the camera
@@ -279,6 +279,7 @@ fn paint(i: SO) -> vec4f {
     let t = (fieldValue(texAt(i.w)) - V.range.y) / (V.range.z - V.range.y); var k = untone(scaleCol(t)); let top = max(k.r, max(k.g, k.b)); k *= max(top, 0.8) / max(top, 0.02); c = mix(c, mix(k, vec3f(1.0), 0.22), S.tint);
     if (V.still.x > 0.0) { let z0 = (V.still.x - V.range.y) / (V.range.z - V.range.y); a *= mix(0.42, 1.0, smoothstep(0.03, 0.22, abs(t - z0))); }
   }
+  a = 1.0 - pow(1.0 - clamp(a, 0.0, 0.999), S.solid); // solid 1: as worked out above; 0: gone; large: nothing shows through
   return vec4f(c * mix(0.02, 1.0, core), a * max(core, 0.45 * halo));
 }
 @fragment fn fs(i: SO) -> @location(0) vec4f { return paint(i); }
@@ -412,7 +413,7 @@ export class Renderer {
     for (const q of st.ranges) { if (q.glass || !shown(q)) continue; p.setPipeline(q.kind === 'floor' ? this.pFloor : this.pMesh); p.drawIndexed(q.count, 1, q.start); }
     if (look.slice && a.flow) { const s = look.slice, B = s.box || { lo: [0, 0, 0], hi: dim }, ax = s.axis, u = (ax + 1) % 3, v = (ax + 2) % 3, P = (i, j) => { const q = [0, 0, 0]; q[ax] = s.at; q[u] = i ? B.hi[u] : B.lo[u]; q[v] = j ? B.hi[v] : B.lo[v]; return q; }; d.queue.writeBuffer(a.sliceVB, 0, new Float32Array([...P(0, 0), ...P(1, 0), ...P(1, 1), ...P(0, 0), ...P(1, 1), ...P(0, 1)])); p.setPipeline(this.pSlice); p.setVertexBuffer(0, a.sliceVB); p.draw(6); p.setVertexBuffer(0, st.vb); }
     for (const q of st.ranges) { if (!q.glass || !shown(q)) continue; p.setPipeline(this.pGlass); p.drawIndexed(q.count, 1, q.start); }
-    const inside = !!(look.volume && a.flow); if (a.n && look.streak) d.queue.writeBuffer(a.sb, 0, new Float32Array([a.head, look.streakSpeed || 1, look.streakAlpha ?? 0.9, look.streakTint || 0, look.streakDepth || 0, 0, 0, 0]));
+    const inside = !!(look.volume && a.flow); if (a.n && look.streak) d.queue.writeBuffer(a.sb, 0, new Float32Array([a.head, look.streakSpeed || 1, look.streakAlpha ?? 0.9, look.streakTint || 0, look.streakDepth || 0, look.streakSolid ?? 1, 0, 0]));
     if (a.n && look.streak && !inside) { p.setPipeline(this.pStreak); p.setBindGroup(1, a.streakBG); p.draw(6, a.n * (TRAIL - 1)); }
     p.end();
     if (inside) { const q = enc.beginRenderPass({ colorAttachments: [{ view: t.out.createView(), loadOp: 'load', storeOp: 'store' }] }); q.setPipeline(this.pVol); q.setBindGroup(0, bg0); q.setBindGroup(1, t.zBG); q.draw(3); if (a.n && look.streak) { q.setPipeline(this.pStreakIn); q.setBindGroup(1, a.streakBG); q.setBindGroup(2, t.zBG); q.draw(6, a.n * (TRAIL - 1)); } q.end(); }
