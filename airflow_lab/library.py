@@ -28,7 +28,8 @@ log = logging.getLogger(__name__)
 
 PACK = {
     "file": "things-1.zip",
-    "url": f"https://github.com/{REPO}/releases/download/things-1/things-1.zip",
+    # pinned to the commit on the "things" branch, so the file can never change under the checksum
+    "url": f"https://raw.githubusercontent.com/{REPO}/8d08a68800361a77feaf397751415cc1fb362e2b/things-1.zip",
     "size": 44112351,
     "sha256": "c57795f4053adfb576a25d5773611fc4f0c0414d6d86de44720629e48af61adc",
     "count": 2954,
