@@ -70,6 +70,32 @@ def test_clips_and_settings(app):
         app.call("/api/studio/clip/..%2F..%2Fsettings")
 
 
+def test_settings_both_pages_keep(app):
+    s = app.call("/api/studio/settings", {"units": "us", "page": "room", "roomstep": "feel", "roomseen": "welcome,setup", "checked": 1.7e12, "latest": "0.4.0", "hide": "2026-12-20", "mine": 1,
+                                          "style": {"font": "impact", "caps": True}, "seen": "studio"})
+    assert s["style"] == {"font": "impact", "caps": True} and s["roomstep"] == "feel" and s["latest"] == "0.4.0" and s["hide"] == "2026-12-20"
+    assert app.call("/api/studio/settings", {"units": "metric"})["roomseen"] == "welcome,setup"  # a part leaves the rest alone
+    assert "style" not in app.call("/api/studio/settings", {"style": None})  # None forgets the saved look
+    assert "style" not in app.call("/api/studio/settings", {"style": {"x": "y" * 30000}})  # too big: not kept
+    from airflow_lab.webapp import last_page
+
+    assert last_page(app.studio) == ""  # My room was used last
+    app.call("/api/studio/settings", {"page": "studio"})
+    assert last_page(app.studio) == "studio"
+
+
+def test_clip_picture_and_logo(app):
+    r = app.call("/api/studio/clip", {"name": "Cow", "scene": {"title": "Cow"}, "pic": "data:image/jpeg;base64,AAAA"})
+    assert app.call("/api/studio/state")["clips"][0]["pic"].startswith("data:image/jpeg")
+    assert app.call("/api/studio/state")["logo"] is False
+    png = bytes.fromhex("89504e470d0a1a0a") + b"\0" * 40
+    app.call("/api/studio/logo", raw=png)
+    assert app.call("/api/studio/state")["logo"] is True
+    status, headers, got = app.call("/api/studio/logo", want="raw")
+    assert status == 200 and got == png and headers["Content-Type"] == "image/png"
+    assert r["id"]
+
+
 def test_video_files(app, home):
     vid = app.call("/api/studio/video/new", {"title": "Cow vs AC", "seconds": 12, "caption": "hi"})["id"]
     again = app.call("/api/studio/video/new", {"title": "Cow vs AC"})["id"]

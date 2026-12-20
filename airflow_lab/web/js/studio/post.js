@@ -3,7 +3,8 @@
 
 import { THINGS, plainName } from './things.js';
 import { FLOORS, SHOW, MEASURE, DETAIL } from './scene.js';
-import { showValue, toUnit } from './frame.js';
+import { showValue, toUnit, THEMES } from './frame.js';
+import { FONTS, PALETTES, SHAPES, WALLS, MOVES, TITLES, NAME_AT, STICKERS, CARD_LOOKS, FINISHES, HATS, HAIR, SOUNDS } from './looks.js';
 
 const T = (v, u) => Math.round(toUnit.temp(v, u)) + (u === 'us' ? '°F' : '°C');
 const V = (v, u) => showValue('speed', v, u);
@@ -39,6 +40,16 @@ export const GUIDE = `A clip is one JSON object. Units: metres, °C, m/s, watts 
   "show": { "what": "${Object.keys(SHOW).join('|')}", "look": "whole" (the air of the whole room as haze and particles; the default) | "sheet" (one sheet cut through it, in 3D) | "flat" (that sheet seen flat), "particles": 0-50000 (optional), "opacity": 0-1 (how solid the particles are; 0.6 is normal), "range": [lo, hi] (optional), "slice": { "axis": "x|y|z", "at": metres } (for sheet and flat), "camera": { "az": deg, "el": deg, "zoom": 1, "orbit": deg } },
   "measure": { "what": "${Object.keys(MEASURE).join('|')}", "at": "thing id" or [x, y, z], "radius": m, "say": "words under the number", "best": "low|high|none" },
   "time": { "run": simulated seconds, "clip": video seconds (8-15) }, "units": "us|metric", "detail": "${Object.keys(DETAIL).join('|')}" (leave out: auto picks what the clip needs), "beats": [{ "at": sec, "text": "caption", "for": sec }], "comment": { "user": "@name", "text": "viewer comment being answered" }, "note": "small print" }
+
+Looks (all optional; leave them out for the plain look; they never change the air or the numbers):
+- any thing, and "change" in a side: "color": "#rrggbb", "finish": "${Object.keys(FINISHES).join('|')}". A person's "opts" also take "shirt": 0-5 (a ready color set), "top", "pants", "skin", "hairColor", "hatColor" (#rrggbb), "hair": "${Object.keys(HAIR).join('|')}", "hat": "${Object.keys(HATS).join('|')}".
+- "place": "floorColor": "#rrggbb", "wallColor": "#rrggbb", "wallStyle": "${Object.keys(WALLS).slice(1).join('|')}".
+- "show": "scale": "${Object.keys(PALETTES).join('|')}" or your own "#a,#b,#c" (2 to 8 colors, cold to hot), "size": 0.3-4 (particle size, 1 normal), "trail": 0.1-3 (trail length), "shape": "${Object.keys(SHAPES).join('|')}", "dots": "air" (colored by the air) | "white" | "#rrggbb", "camera": { …, "move": "${Object.keys(MOVES).join('|')}", "amount": 0.1-3 }.
+- "theme": "${Object.keys(THEMES).join('|')}" (the colors around the picture).
+- "style": { "font": "${Object.keys(FONTS).join('|')}", "caps": true, "titleSize": 0.5-1.5, "titleColor", "lineColor", "labelColor", "numberColor", "accent", "win" (winner mark), "back", "back2", "sky", "strip" (#rrggbb), "titleAt": "top|bottom", "titleAlign": "left|center", "titleLook": "${Object.keys(TITLES).join('|')}", "labelSize": 0.6-1.4, "round": 0-60 (corner rounding), "line": false (no line under the title), "nameAt": "${Object.keys(NAME_AT).join('|')}", "nameSize": 0.5-3, "logo": true (the saved logo), "badge": "short tag", "clock": false, "scale": false, "print": false, "ring": false, "grid": false (hide those parts) }.
+- "intro" and "ending": { "text": "big words", "line": "small words", "for": 0.5-6 s, "look": "${Object.keys(CARD_LOOKS).join('|')}", "color": "#rrggbb" } (a card before or after the air).
+- "stickers": [{ "kind": "${Object.keys(STICKERS).join('|')}", "on": "thing id" | "spot" (the measuring point) | [x, y, z], "text": "words or an emoji", "side": 0-3 (which version; leave out for all), "at": s, "for": s, "size": 0.3-4, "color": "#rrggbb", "angle": -180-180 }] (up to 24).
+- "sound": { "start": "${Object.keys(SOUNDS.start).join('|')}", "result": "${Object.keys(SOUNDS.result).join('|')}", "pop": false, "tick": false, "wind": 0-1 }.
 
 Rules: real sizes, real powers and real speeds (look them up); only claim what the numbers show; one clear question per clip; with a sheet, put it through the thing being measured (a person's head). Rooms need 30-120 s of run time, wind tunnels 1-3 s. No engine exhaust or fires with people in closed rooms, no real people, brands or movie characters.`;
 export const promptFor = (scene) => `Write me a clip for AirflowLab's Clip Studio (a real 3D airflow simulation that makes short comparison videos). Reply with one JSON code block I can paste into the app.\n\n${GUIDE}\n\nThings (with their settings):\n${catalogText()}\n\nThe clip I have open now:\n${JSON.stringify(scene)}\n\nMy idea: `;

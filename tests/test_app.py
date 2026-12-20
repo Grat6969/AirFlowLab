@@ -149,6 +149,27 @@ def test_older_copy_quits_when_asked(home):
     assert ctx.quit.is_set() and not hello(srv.port)
 
 
+def test_after_update_the_old_window_comes_back(home):
+    from airflow_lab.server import Server
+    from airflow_lab.webapp import AppContext
+
+    ctx = AppContext()
+    opened = []
+    ctx.open_window = lambda page="": opened.append(page)
+    ctx.open_unless_page(wait=0.3)  # nobody came back: open one
+    assert opened == [""]
+    srv = Server(ctx, port=0)
+    ctx.server = srv
+    srv.start()
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(srv.url + "api/hello?from=page", timeout=5).read()
+        assert ctx.page_hello > 0
+        ctx.open_unless_page(wait=0.3)  # a window asked: no second window
+        assert opened == [""]
+    finally:
+        srv.stop()
+
+
 def test_too_old_to_quit_is_ended(home):
     """A copy without /api/quit is ended by the process id it wrote to server.json."""
     import sys

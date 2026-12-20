@@ -10,6 +10,16 @@ A clip is one JSON object. Units: metres, °C, m/s, watts (the video can show °
   "measure": { "what": "temp|roomtemp|speed|smoke|escaped|drag|dragrel|dragcoef|lift|none", "at": "thing id" or [x, y, z], "radius": m, "say": "words under the number", "best": "low|high|none" },
   "time": { "run": simulated seconds, "clip": video seconds (8-15) }, "units": "us|metric", "detail": "auto|draft|good|best|max" (leave out: auto picks what the clip needs), "beats": [{ "at": sec, "text": "caption", "for": sec }], "comment": { "user": "@name", "text": "viewer comment being answered" }, "note": "small print" }
 
+Looks (all optional; leave them out for the plain look; they never change the air or the numbers):
+- any thing, and "change" in a side: "color": "#rrggbb", "finish": "matte|metal|glass|glow". A person's "opts" also take "shirt": 0-5 (a ready color set), "top", "pants", "skin", "hairColor", "hatColor" (#rrggbb), "hair": "none|short|long|bun|curly", "hat": "none|cap|cowboy|party|beanie|top|chef|hard|santa".
+- "place": "floorColor": "#rrggbb", "wallColor": "#rrggbb", "wallStyle": "brick|tile|stripe|panel|dots".
+- "show": "scale": "heat|speed|ember|thermal|neon|candy|ocean|ice|sunset|gold|viridis|toxic|mono|smoke|pressure" or your own "#a,#b,#c" (2 to 8 colors, cold to hot), "size": 0.3-4 (particle size, 1 normal), "trail": 0.1-3 (trail length), "shape": "trail|dot|bubble|arrow", "dots": "air" (colored by the air) | "white" | "#rrggbb", "camera": { …, "move": "sway|still|orbit|push|pull|rise|dive", "amount": 0.1-3 }.
+- "theme": "night|lab|blueprint|sunset|black|cartoon|neon|paper|candy|ocean|forest" (the colors around the picture).
+- "style": { "font": "rubik|clean|impact|comic|poster|narrow|news|type|marker", "caps": true, "titleSize": 0.5-1.5, "titleColor", "lineColor", "labelColor", "numberColor", "accent", "win" (winner mark), "back", "back2", "sky", "strip" (#rrggbb), "titleAt": "top|bottom", "titleAlign": "left|center", "titleLook": "plain|shadow|outline|box", "labelSize": 0.6-1.4, "round": 0-60 (corner rounding), "line": false (no line under the title), "nameAt": "right|left|top|picture", "nameSize": 0.5-3, "logo": true (the saved logo), "badge": "short tag", "clock": false, "scale": false, "print": false, "ring": false, "grid": false (hide those parts) }.
+- "intro" and "ending": { "text": "big words", "line": "small words", "for": 0.5-6 s, "look": "dim|solid", "color": "#rrggbb" } (a card before or after the air).
+- "stickers": [{ "kind": "arrow|emoji|ring|text", "on": "thing id" | "spot" (the measuring point) | [x, y, z], "text": "words or an emoji", "side": 0-3 (which version; leave out for all), "at": s, "for": s, "size": 0.3-4, "color": "#rrggbb", "angle": -180-180 }] (up to 24).
+- "sound": { "start": "none|whoosh|riser|click", "result": "none|chime|tada|drum|sad|boing", "pop": false, "tick": false, "wind": 0-1 }.
+
 Rules: real sizes, real powers and real speeds (look them up); only claim what the numbers show; one clear question per clip; with a sheet, put it through the thing being measured (a person's head). Rooms need 30-120 s of run time, wind tunnels 1-3 s. No engine exhaust or fires with people in closed rooms, no real people, brands or movie characters.
 
 Things that can be placed (with their settings and defaults):
