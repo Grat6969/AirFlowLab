@@ -50,7 +50,7 @@ export function checkScene(raw, models = {}) {
     let id = str(t.id, '', 40) || what.replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'thing'; if (ids.has(id)) { let n = 2; while (ids.has(id + n)) n++; id += n; } ids.add(id);
     const at = Array.isArray(t.at) ? t.at : [0, 0]; const dflt = model ? null : THINGS[what].heat || null; let heat = t.heat === undefined ? dflt : t.heat;
     if (heat && typeof heat === 'object') heat = heat.temp !== undefined && heat.temp !== null ? { temp: num(heat.temp, 30, -80, 1500) } : { watts: num(heat.watts, 0, -20000, 5e6), radiant: num(heat.radiant, 0.3, 0, 1) }; else heat = null;
-    return { id, what, at: [num(at[0], 0), num(at.length > 2 ? at[2] : at[1], 0)], y: t.y === undefined || t.y === null ? (at.length > 2 ? num(at[1], 0) : null) : num(t.y, 0), on: typeof t.on === 'string' ? t.on.slice(0, 40) : null, turn: num(t.turn, type === 'road' || type === 'tunnel' ? 270 : 0), tip: num(t.tip, 0), roll: num(t.roll, 0), size: num(t.size, 1, 0.01, 100), opts: model ? {} : optionsOf(what, t.opts || {}), heat, smoke: num(t.smoke, 0, 0, 100), hide: t.hide === true, fill: t.fill !== 'hollow' ? 'solid' : 'hollow', label: str(t.label, '', 60) || (model?.[0] === '@' ? (nameOf(what) || '').slice(0, 60) : ''), ...thingLooks(t) };
+    return { id, what, at: [num(at[0], 0), num(at.length > 2 ? at[2] : at[1], 0)], y: t.y === undefined || t.y === null ? (at.length > 2 ? num(at[1], 0) : null) : num(t.y, 0), on: typeof t.on === 'string' ? t.on.slice(0, 40) : null, turn: num(t.turn, type === 'road' || type === 'tunnel' ? 270 : 0), tip: num(t.tip, 0), roll: num(t.roll, 0), size: num(t.size, 1, 0.01, 100), opts: model ? {} : optionsOf(what, t.opts || {}), heat, smoke: num(t.smoke, 0, 0, 100), hide: t.hide === true, fill: t.fill !== 'hollow' ? 'solid' : 'hollow', label: str(t.label, '', 60), ...thingLooks(t) };
   };
   out.things = (Array.isArray(s.things) ? s.things : []).map(thing).filter(Boolean).slice(0, 80);
   let sides = Array.isArray(s.sides) && s.sides.length ? s.sides : [{ label: '' }]; if (sides.length > 4) { notes.push('A clip can compare up to four sides; I kept the first four.'); sides = sides.slice(0, 4); }
@@ -72,7 +72,7 @@ export function sideOf(scene, k) {
 }
 
 // ---------- placing things ----------
-function meshOf(t, models) { const q = t.what.startsWith('model:') ? { mesh: models[t.what.slice(6)], T: { label: t.what.slice(6) }, o: {} } : buildThing(t.what, t.opts); return t.color || t.finish ? { ...q, mesh: painted(q.mesh, t.color, t.finish) } : q; }
+function meshOf(t, models) { const q = t.what.startsWith('model:') ? { mesh: models[t.what.slice(6)], T: { label: nameOf(t.what) || t.what.slice(6) }, o: {} } : buildThing(t.what, t.opts); return t.color || t.finish ? { ...q, mesh: painted(q.mesh, t.color, t.finish) } : q; }
 // Rest height: on the floor, on another thing ("on": id), hanging from the ceiling, or at y.
 function matrixOf(t, side, models, off) {
   const { T, o } = meshOf(t, models); let y = t.y;

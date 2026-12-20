@@ -21,6 +21,6 @@ Fire, smoke, steam: campfire {on:true|false (true), watts:1000-60000 W (20000)};
 Outdoors: xmastree {height:0.5-6 m (2.1)}; tree {height:1.5-20 m (5)}; cactus; tent {door:closed|open}; igloo; trampoline; portapotty {door:closed|open, vent:true|false (true)}
 Odds and ends: snowman; moai; donut; hotdog; pineapple; cone; bowling; column; block {shape:box|ball|cylinder|cone|wedge, w:0.05-20 m (1), h:0.05-20 m (1), d:0.05-20 m (1)}
 
-More things: find_things searches a library of about 3,000 ready-made 3D things at their real size (animals, people, vehicles, furniture, food...). Put what it returns into things like any other thing: {"what": "model:@<id>", "label": <name>, "at": [x, z]}, with its "y" and "heat" when it gives them.
+More things: find_things searches a library of about 3,000 ready-made 3D things at their real size (animals, people, vehicles, furniture, food...). Put what it returns into things like any other thing: {"what": "model:@<id>", "at": [x, z]}, with its "y" and "heat" when it gives them (its name comes with it).
 
 How to work: list_clip_ideas shows finished examples. Look up real sizes, powers and temperatures before writing a clip. Make a draft first and look at the picture: are the things where they should be, is the measured spot in the air? Then make it at "good" or "best". Report the measured numbers as they are, including when nothing much changed.

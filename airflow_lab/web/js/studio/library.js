@@ -1,7 +1,7 @@
 // The library: about 3,000 ready-made 3D things (animals, cars, furniture, food...) at their real
 // size, from free collections. The app downloads it once (airflow_lab/library.py); this finds
 // things in it, shows their pictures and turns them into shapes the air flows around.
-// In a clip a library thing is { what: 'model:@<id>', label: <its name> }.
+// In a clip a library thing is { what: 'model:@<id>' }; its name comes from the library.
 
 import { unpackThing } from './mesh.js';
 
@@ -78,7 +78,8 @@ export function shapeOf(id) {
   return shapes.get(id);
 }
 // What goes into the clip for a library thing; warm things (people, animals, TVs...) bring their heat.
-export function thingFor(row) { const t = { what: 'model:@' + row.id, label: row.name }; if (row.y) t.y = row.y; if (row.heat) t.heat = { ...row.heat }; return t; }
+// No label: its name comes from the library, so it reads right in sentences ("a police car").
+export function thingFor(row) { const t = { what: 'model:@' + row.id }; if (row.y) t.y = row.y; if (row.heat) t.heat = { ...row.heat }; return t; }
 export const nameOf = (what) => LIB.byId.get(idOf(what))?.name || null;
 
 // ---------- credits: the CC BY collections want their name next to the video ----------

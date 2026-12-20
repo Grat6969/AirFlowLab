@@ -363,4 +363,4 @@ export function buildThing(type, given) {
   return { mesh: built.get(key), o, T };
 }
 // a thing's name in the middle of a sentence: "window AC", "Christmas tree", "T. rex"
-export const plainName = (label) => (/^(Christmas|Greek)/.test(label) ? label : label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()));
+export const plainName = (label) => (/^(Christmas|Greek|Apollo|British|Buddhist|Cassini|Chandra|Chilean|Day of|Easter|El |French|Gemini|Global|Halloween|Hubble|James|Japanese|Juno|La |Mark |Mars|Mercury|Mexican|Mir |Mrs|North|Rubik|Santa|Saturn|Skylab|Viking|Voyager|Phillips)/.test(label) ? label : label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()));

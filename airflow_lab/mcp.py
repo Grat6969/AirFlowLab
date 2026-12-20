@@ -320,13 +320,13 @@ def tool_find_things(store: Store, args: dict) -> str:
         return f"Nothing in the library matches '{text}'. Try a simpler word, or a built-in thing from clip_guide."
     out = []
     for t in rows:
-        item = {"what": "model:@" + t["id"], "label": t["name"], "category": t["label"], "size_m": t["size"]}
+        item = {"what": "model:@" + t["id"], "name": t["name"], "category": t["label"], "size_m": t["size"]}
         if t.get("y"):
             item["y"] = t["y"]
         if t.get("heat"):
             item["heat"] = t["heat"]
         out.append(item)
-    return ("Put one in a clip's things like a built-in thing: {\"what\": <what>, \"label\": <label>, \"at\": [x, z]} plus "
+    return ("Put one in a clip's things like a built-in thing: {\"what\": <what>, \"at\": [x, z]} plus "
             "\"y\" and \"heat\" when given (people and animals give off body heat). Sizes are real, in metres (width, height, "
             "length; it faces +z), so keep \"size\": 1. Credits for the video are added on their own.\n" + json.dumps(out, indent=1))
 
