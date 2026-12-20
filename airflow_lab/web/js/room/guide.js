@@ -1,6 +1,6 @@
 // My room's welcome, tour and answers.
 
-import { $, h, button, icon, dialog, copyText, toast } from '../ui.js';
+import { h, button, icon, dialog, copyText, toast } from '../ui.js';
 import { tour } from '../tour.js';
 import { helpWindow } from '../help.js';
 import { setupBedroom } from './setup.js';
@@ -55,4 +55,4 @@ export function openHelp(app, tab = '') {
   if (tab) w.find(tab);
   return w;
 }
-void $;
+

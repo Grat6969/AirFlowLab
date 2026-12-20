@@ -43,3 +43,5 @@
 .post-steps { counter-reset: s; list-style: none; margin: 0; padding: 0; } .post-steps > li { counter-increment: s; position: relative; padding: 0 0 16px 40px; } .post-steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 27px; height: 27px; border-radius: 50%; background: #f4f7fb; color: #141a24; font: 700 14px/27px var(--head); text-align: center; } .post-steps b { display: block; margin: 2px 0 5px; font-size: 15px; }
 @media (max-width: 1340px) { .brand b { display: none; } .steps button { padding: 0 7px; } .steps button + button::before { width: 10px; margin-left: -4px; } .top { gap: 10px; padding: 0 12px; } .saved-note { display: none; } }
 @media (max-height: 780px) { .tab { padding: 10px 14px 18px; } .page-row { min-height: 46px; padding: 4px 8px; } .stage { padding: 6px 12px 8px; gap: 7px; } }
+button.start { justify-content: flex-start; text-align: left; } .about button.start + button.start { margin-top: 6px; }
+#look.off { visibility: hidden; } .run-bar button small { font-size: 12.5px; font-weight: 400; color: var(--dim); margin-left: 6px; } .run-bar button.go small { color: rgba(29, 23, 4, .72); }

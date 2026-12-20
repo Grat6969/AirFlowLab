@@ -1,6 +1,6 @@
 // Clip Studio's welcome, tour and answers.
 
-import { $, h, button, icon, dialog } from '../ui.js';
+import { $, h, button, dialog } from '../ui.js';
 import { tour } from '../tour.js';
 import { helpWindow } from '../help.js';
 import { CHECKS } from './checks.js';
@@ -36,4 +36,4 @@ export function openHelp(app) {
   words: [['Version', 'The same place once more, with one thing different. Two to four of them fit in a video.'], ['Quick look', 'The whole video, fast and rough. For checking how it plays, not for the numbers.'], ['Moving air', 'The air runs right in the picture while you change things. Rough, so it keeps up.'], ['Measuring point', 'The spot where the number on the video is read. You can drag it.'], ['Particles', 'Small streaks that ride along with the air, so you can see where it goes.'], ['Slice', 'A thin sheet cut through the air, like a slice of cake, to look inside.'], ['Push of the wind', 'How hard the wind presses on a thing, in pounds. Engineers call it drag.'], ['How slippery', 'A number for the shape alone: a brick is about 1, a car about 0.3. Engineers call it the drag coefficient.'], ['Glow', 'Heat you feel from a fire or heater without the air being warm. The video shows the air, not the glow.'], ['Air cells', 'The air is worked out in millions of small boxes. More boxes, finer air. The app picks how many.']],
   parts: [['Is it real?', 'check', () => [h('p', {}, 'Yes. Real sizes, real power of fans, ACs and heaters, and air that follows the laws of physics in 3D. The same simulation was tried on cases that were measured in laboratories:'), h('table', { class: 'acc' }, h('tr', {}, h('th', {}, 'Test'), h('th', {}, 'Laboratory'), h('th', {}, 'AirflowLab')), CHECKS.map(c => h('tr', {}, h('td', {}, c[0]), h('td', {}, c[1]), h('td', {}, c[2])))), h('p', { style: 'margin-top:12px' }, 'So trust which one wins and roughly by how much. Do not trust the last digit. When two are too close, the video says so.'), h('h3', {}, 'What it leaves out'), h('ul', { class: 'notes' }, ['Heat that shines straight from a fire or heater onto you. Near a fire that is a lot.', 'Heat that soaks into walls and furniture.', 'Water drops. Steam and smoke are shown as something the air carries along.', 'Gaps thinner than the small boxes the air is worked out in.', 'Sleek, rounded shapes read a bit too high in the wind. Compare them with each other, and round the numbers.'].map(t => h('li', {}, t)))]]] });
 }
-void icon;
+

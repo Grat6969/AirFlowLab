@@ -2,8 +2,8 @@
 // the answer in plain words (shown once the air had time to settle), fair tests to save and compare.
 // Step 3 "Best spot for a fan" is in spot.js.
 
-import { $, h, fill, button, seg, cards, toggle, slider, text, more, pageRow, pageHead, icon, dialog, toast } from '../ui.js';
-import { TYPES, POSTURES, ACTIVITIES, CLOTHES, COVERS, COVER_PARTS, QUALITY, HUMIDITY, PART_NAMES, feel, levelOf, LEVELS, thingName } from './words.js';
+import { $, h, fill, button, seg, cards, slider, text, more, pageRow, pageHead, icon, dialog, toast } from '../ui.js';
+import { POSTURES, ACTIVITIES, CLOTHES, COVERS, COVER_PARTS, QUALITY, HUMIDITY, PART_NAMES, feel, levelOf, LEVELS, thingName } from './words.js';
 import { setupBedroom } from './setup.js';
 import { renderSpot } from './spot.js';
 import { openHelp } from './guide.js';
@@ -171,4 +171,4 @@ async function compare(app) {
       rs.map((r, i) => { const y = r.you || {}; return h('tr', { class: i === 0 ? 'best' : '' }, h('td', {}, r.label), h('td', {}, levelOf(y)[0]), h('td', {}, feel(y.air_speed_at_skin || 0)[0]), h('td', {}, (y.wettedness ?? 0).toFixed(2)), h('td', {}, `${app.speed(y.air_speed_at_skin || 0)}, ${app.temp(y.air_temp_at_skin ?? 0, 1)}`)); })),
     h('p', { class: 'hint' }, 'A fair comparison needs the same length of test for each. Sweat level: below 0.2 dry, above 0.5 soaked.'));
 }
-void TYPES; void toggle;
+

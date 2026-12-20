@@ -2,9 +2,9 @@
 // picked, with the few things people want first and the exact numbers under "More options".
 
 import { $, h, fill, button, seg, toggle, slider, numRow, row, text, swatches, COLORS, more, pageHead, icon, toast } from '../ui.js';
-import { lenText, tempText, speedText } from '../units.js';
+import { lenText, tempText } from '../units.js';
 import { THINGS } from './things.js';
-import { SPOT, sideOf, layOut } from './scene.js';
+import { SPOT, sideOf } from './scene.js';
 import { openingOf } from './hands.js';
 import { FINISHES, HATS, HAIR } from './looks.js';
 import { labelOf, inSentence, allThings, namesOf, spotText, versionName } from './explain.js';
@@ -79,4 +79,4 @@ function openingPage(app, back) {
     slider({ label: 'Width', value: o.w, min: 0.1, max: Math.min(5, len), lo: 0.05, hi: len, kind: 'len', units: u, ends: ['a crack', 'wide open'], set: set((q, v) => { q.w = v; q.at = Math.max(v / 2, Math.min(len - v / 2, q.at)); }) }), slider({ label: 'Height', value: o.h, min: 0.1, max: o.wall === 'ceiling' ? s.place.size[2] : H, lo: 0.05, hi: o.wall === 'ceiling' ? s.place.size[2] : H, kind: 'len', units: u, set: set((q, v) => { q.h = v; if (q.wall !== 'ceiling') q.y = Math.min(q.y, Math.max(0, H - v)); }) }), slider({ label: 'Air outside', value: s.place.outside, min: -10, max: 45, lo: -50, hi: 60, kind: 'temp', units: u, ends: ['freezing', 'very hot'], set: (v, soft) => app.edit((q) => { q.place.outside = v; }, { soft }), hint: `Inside it starts at ${tempText(s.place.air, u)}. The bigger the difference, the more air goes through.` }),
     h('div', { class: 'btns three' }, button('Move it', () => app.carry(S.sel), { pic: 'target' }), h('button', { type: 'button', class: 'del', onclick: () => { S.sel = null; app.edit((q) => { listOf(q).splice(j, 1); }); toast(`The ${o.kind} is gone.`, { action: ['Undo', app.undo] }); } }, icon('trash', 18), h('span', {}, 'Remove'))), more('opening', () => [numRow(o.wall === 'ceiling' || o.wall === 'back' || o.wall === 'front' ? 'From the left wall' : 'From the back wall', o.at, set((q, v) => { q.at = v; }), { kind: 'len', units: u, min: 0 }), numRow(o.wall === 'ceiling' ? 'From the back wall' : 'Off the floor', o.y, set((q, v) => { q.y = v; }), { kind: 'len', units: u, min: 0 })])];
 }
-void speedText; void layOut;
+
