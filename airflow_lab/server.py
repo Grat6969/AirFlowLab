@@ -285,7 +285,9 @@ class Server:
                         raise HttpError(403, "bad host")
                     url = urlparse(self.path)
                     path, query = unquote(url.path), parse_qs(url.query)
-                    if path == "/api/hello":
+                    if path == "/api/hello":  # no token: windows ask it while AirflowLab restarts after an update
+                        if (query.get("from") or [""])[0] == "page" and hasattr(server.ctx, "saw_page"):
+                            server.ctx.saw_page()
                         return self._json(200, {"app": APP_ID, "version": __version__})
                     if path.startswith("/api/"):
                         if not self._token_ok(query):

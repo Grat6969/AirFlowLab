@@ -1,5 +1,5 @@
 /* Clip Studio. The shared parts are in app.css. */
-.studio-layout { display: grid; grid-template-columns: clamp(300px, 22.5vw, 400px) minmax(0, 1fr) clamp(300px, 23.5vw, 410px); height: calc(100% - 58px); }
+.studio-layout { display: grid; grid-template-columns: clamp(300px, 22.5vw, 400px) minmax(0, 1fr) clamp(300px, 23.5vw, 410px); }
 
 /* ---------- the picture ---------- */
 .stage { display: flex; flex-direction: column; align-items: center; background: #0a0e15; min-width: 0; padding: 10px 16px 14px; gap: 10px; overflow: hidden; }
@@ -41,5 +41,5 @@
 .queue { list-style: none; margin: 0 0 10px; padding: 0; } .queue li { display: flex; gap: 8px; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); } .queue span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .queue em { color: var(--dim); font-style: normal; font-size: 12.5px; }
 .dialog canvas { display: block; margin: 10px auto; border-radius: 8px; image-rendering: pixelated; }
 .post-steps { counter-reset: s; list-style: none; margin: 0; padding: 0; } .post-steps > li { counter-increment: s; position: relative; padding: 0 0 16px 40px; } .post-steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 27px; height: 27px; border-radius: 50%; background: #f4f7fb; color: #141a24; font: 700 14px/27px var(--head); text-align: center; } .post-steps b { display: block; margin: 2px 0 5px; font-size: 15px; }
-@media (max-width: 1340px) { .brand span { display: none; } .steps button { padding: 0 7px; } .steps button + button::before { width: 10px; margin-left: -4px; } .top { gap: 10px; padding: 0 12px; } .saved-note { display: none; } }
+@media (max-width: 1340px) { .brand b { display: none; } .steps button { padding: 0 7px; } .steps button + button::before { width: 10px; margin-left: -4px; } .top { gap: 10px; padding: 0 12px; } .saved-note { display: none; } }
 @media (max-height: 780px) { .tab { padding: 10px 14px 18px; } .page-row { min-height: 46px; padding: 4px 8px; } .stage { padding: 6px 12px 8px; gap: 7px; } }

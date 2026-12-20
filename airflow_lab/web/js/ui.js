@@ -115,6 +115,7 @@ export function dialog(title, ...kids) {
   stack.push(entry); document.body.append(veil); (box.querySelector('[autofocus]') || box).focus({ preventScroll: true }); close.box = box; return close;
 }
 export const dialogOpen = () => stack.length > 0;
+export const closeDialogs = () => { while (stack.length) stack[stack.length - 1].close(); };
 // first in line for keys: Esc closes the newest window, Tab stays inside it
 addEventListener('keydown', (e) => {
   const top = stack[stack.length - 1]; if (!top) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!top.stay) top.close(); return; }

@@ -29,12 +29,13 @@ import { effectsOf } from './sounds.js';
 import { applyStyle } from './looks.js';
 import { addSomething } from './add.js';
 import { openHelp, welcome, tourStudio } from './guide.js';
+import { startUpdates, restarted } from '../updates.js';
 
 // ---------- small helpers ----------
 const clone = (v) => JSON.parse(JSON.stringify(v)), TOKEN = $('meta[name=app-token]').content;
 export async function api(method, path, body, type = 'application/json') {
   const raw = body instanceof Blob || body instanceof ArrayBuffer; const r = await fetch(path, { method, headers: { 'X-Token': TOKEN, ...(body !== undefined ? { 'Content-Type': raw ? 'application/octet-stream' : type } : {}) }, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Error ${r.status}`); return j;
+  const j = await r.json().catch(() => ({})); if (restarted(r.status, j.error)) return new Promise(() => {}); if (!r.ok) throw new Error(j.error || `Error ${r.status}`); return j;
 }
 const log = (m) => api('POST', '/api/log', { message: 'studio: ' + m }).catch(() => {});
 // The line under the picture. cls: '' news, 'ok' done, 'bad' something to know (amber, never alarming). act: [label, what it does]
@@ -81,7 +82,7 @@ function snapshot() { try { const D = E.preview, q = D?.sides[0]?.eye, v = $('#v
 addEventListener('pagehide', () => { if (S.dirty && S.scene) fetch('/api/studio/clip', { method: 'POST', keepalive: true, headers: { 'X-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: S.file.id, name: S.scene.name || S.scene.title, scene: S.scene, last: true }) }).catch(() => {}); });
 
 // ---------- the channel's logo ----------
-async function loadLogo() { try { const r = await fetch('/api/studio/logo', { headers: { 'X-Token': TOKEN } }); S.logo = r.ok ? await createImageBitmap(await r.blob()) : null; } catch { S.logo = null; } }
+async function loadLogo(has = true) { if (!has) { S.logo = null; return; } try { const r = await fetch('/api/studio/logo', { headers: { 'X-Token': TOKEN } }); S.logo = r.ok ? await createImageBitmap(await r.blob()) : null; } catch { S.logo = null; } }
 // any picture, kept as a PNG of at most 512 pixels
 async function setLogo(file) { const b = await createImageBitmap(file), k = Math.min(1, 512 / Math.max(b.width, b.height)), c = makeCanvas(Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); await api('POST', '/api/studio/logo', await c.convertToBlob({ type: 'image/png' })); S.logo = await createImageBitmap(c); }
 
@@ -301,7 +302,7 @@ async function poll() {
 }
 
 async function start() {
-  const st = await api('GET', '/api/studio/state'); Object.assign(S.settings, st.settings || {}); S.settings.page = 'studio'; S.clips = st.clips; S.videos = st.videos; S.folder = st.folder; S.modelInfo = st.models || {}; wire(); saveSettings(); poll(); await loadLogo(); const last = S.settings.last || '', mine = S.clips.find(c => c.id === last), idea = IDEAS.find(i => 'idea:' + i.id === last) || IDEAS.find(i => i.id === 'cow-ac') || IDEAS[0]; step('pick');
+  const st = await api('GET', '/api/studio/state'); Object.assign(S.settings, st.settings || {}); S.settings.page = 'studio'; S.clips = st.clips; S.videos = st.videos; S.folder = st.folder; S.modelInfo = st.models || {}; wire(); saveSettings(); poll(); startUpdates({ settings: S.settings, busy: () => !!S.job }); await loadLogo(st.logo); const last = S.settings.last || '', mine = S.clips.find(c => c.id === last), idea = IDEAS.find(i => 'idea:' + i.id === last) || IDEAS.find(i => i.id === 'cow-ac') || IDEAS[0]; step('pick');
   await Promise.all(['500', '700', '800'].map(w => document.fonts.load(`${w} 40px Rubik`))).catch(() => {});
   try { E.gpu = await openGPU(); E.renderer = new Renderer(E.gpu); } catch (e) { $('#fatal').classList.add('on'); fill($('#fatal div'), h('h2', {}, "Clip Studio can't use your graphics card"), h('p', {}, 'It needs the graphics card to work out the air. Usually an update fixes this: first Microsoft Edge (menu > Help > About Microsoft Edge), then the driver of the card (AMD Software: Adrenalin Edition). Then open AirflowLab again.'), h('p', { class: 'hint' }, e.message)); log(e.message); return; }
   E.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed') { $('#fatal').classList.add('on'); fill($('#fatal div'), h('h2', {}, 'The graphics card took a break'), h('p', {}, 'That often happens when its driver updates or a game takes over. Your clips and videos are safe.'), button('Start again', () => location.reload(), { look: 'go' })); log('device lost: ' + i.message); } }); if (S.settings.rate) E.gpu.pace.rate = S.settings.rate / 1000; else if (!E.gpu.software) { status('One moment: checking how fast your PC is...'); await speedTest(); status(''); } $('#chkLive').checked = isLive();

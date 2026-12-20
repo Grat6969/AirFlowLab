@@ -24,6 +24,7 @@ from .window import open_window
 log = logging.getLogger(__name__)
 
 PREFERRED_PORT = 47815
+RESTARTED = "AIRFLOWLAB_AFTER_UPDATE"  # tells the restarted copy that the old window will come back by itself
 PAGE_TIMEOUT = 8.0  # seconds without a poll before the window counts as closed
 IDLE_EXIT = 240.0  # quit this long after the window closes, when no job waits
 JOB_FIELDS = {"room": ("id", "scenario", "seconds", "average", "label", "quality"), "studio": ("id", "scene", "detail", "format", "label")}
@@ -67,6 +68,7 @@ class AppContext:
         self.quit = threading.Event()
         self._window_opened_at = 0.0
         self.restart_after = False
+        self.page_hello = 0.0  # when a window last asked /api/hello while waiting for the new version
 
     # -- state for the page --
     def state(self) -> dict:
@@ -203,6 +205,18 @@ class AppContext:
             how = open_window(self.server.url + page)
             log.info("Opened the window (%s)", how)
 
+    def saw_page(self) -> None:
+        self.page_hello = time.time()
+
+    def open_unless_page(self, wait: float = 10.0) -> None:
+        """After an update the old window reloads itself into this copy; open one only if none comes back."""
+        end = time.time() + wait
+        while time.time() < end:
+            if self.last_page or self.page_hello:
+                return
+            time.sleep(0.25)
+        self.open_window(last_page(self.studio))
+
     def apply_update(self) -> dict:
         self.updater.apply()
         self.restart_after = True
@@ -230,6 +244,7 @@ def last_page(studio: Studio) -> str:
 
 def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
     setup_logging()
+    after_update = os.environ.pop(RESTARTED, "") == "1"  # set by the copy that just installed an update
     running = read_server_info()
     if running:
         if open_on_start:
@@ -243,7 +258,9 @@ def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
     tmp = server_info_path().with_suffix(".tmp")
     tmp.write_text(json.dumps(info), encoding="utf-8")
     os.replace(tmp, server_info_path())
-    if open_on_start:
+    if open_on_start and after_update:
+        threading.Thread(target=ctx.open_unless_page, daemon=True).start()
+    elif open_on_start:
         ctx.open_window(last_page(ctx.studio))
     threading.Thread(target=ctx.watchdog, daemon=True).start()
     try:
@@ -257,6 +274,7 @@ def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
         pass
     server.stop()
     if ctx.restart_after:
+        os.environ[RESTARTED] = "1"
         ctx.updater.restart([])
     return 0
 
