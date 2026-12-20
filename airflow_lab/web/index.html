@@ -3,122 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AirflowLab</title>
+<title>AirflowLab My room</title>
 <link rel="icon" href="/static/img/icon.svg">
 <link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/room.css">
 <meta name="app-token" content="{{TOKEN}}">
 <meta name="app-version" content="{{VERSION}}">
 </head>
-<body>
+<body class="room" data-step="room">
 <header class="top">
-  <div class="brand"><img src="/static/img/icon.svg" alt=""><span>AirflowLab</span></div>
-  <nav class="seg where"><a class="on" href="/">My room</a><a href="/studio" title="Make airflow videos for TikTok, Reels and Shorts">Clip Studio</a></nav>
-  <input id="roomName" class="room-name" type="text" spellcheck="false" title="Room name">
-  <div class="sim-controls">
-    <button id="btnRun" class="primary" title="Play / pause the simulation (Space)">Pause</button>
-    <button id="btnRestart" title="Start the air from still again">Restart</button>
-    <button id="btnMeasure" class="accent" title="Run a fixed-length test and save the result to compare">Measure &amp; save</button>
-    <select id="quality" title="Grid detail: finer is more accurate but slower">
-      <option value="fast">Fast (6 cm)</option>
-      <option value="balanced">Balanced (4 cm)</option>
-      <option value="detailed">Detailed (3 cm)</option>
-      <option value="ultra">Ultra (2 cm)</option>
-    </select>
-  </div>
-  <div id="simStats" class="sim-stats"></div>
+  <div class="brand"><img src="/static/img/icon.svg" alt=""><span><b>AirflowLab</b><small class="ver"></small></span></div>
+  <nav class="pages" aria-label="Pages"><a class="on" href="/" aria-current="page"><b>My room</b><small>How the air feels</small></a><a href="/studio"><b>Clip Studio</b><small>Make videos</small></a></nav>
+  <nav class="steps" id="steps" aria-label="Steps"></nav>
+  <div class="tools"><span id="saved" class="saved-note"></span><div id="unitsBox"></div><button id="btnUndo"></button><button id="btnRedo"></button><button id="btnHelp"></button></div>
 </header>
 
-<main class="layout">
-  <aside class="left">
-    <nav class="tabs" id="tabs">
-      <button data-tab="room" class="on">Room</button>
-      <button data-tab="things">Things</button>
-      <button data-tab="presets">Presets</button>
-      <button data-tab="claude">Claude</button>
-      <button data-tab="about">About</button>
-    </nav>
-    <section class="tab on" id="tab-room">
-      <h3>Room</h3>
-      <div id="roomForm" class="form"></div>
-      <h3>You</h3>
-      <div id="personForm" class="form"></div>
-      <p class="hint">Drag yourself and everything else around on the floor plan (right). Lying: your head points where "Facing" says.</p>
-    </section>
-    <section class="tab" id="tab-things">
-      <div class="add-row">
-        <select id="addType"></select>
-        <button id="btnAdd" class="primary">Add</button>
-      </div>
-      <ul id="thingList" class="thing-list"></ul>
-      <div id="inspector" class="inspector"></div>
-    </section>
-    <section class="tab" id="tab-presets">
-      <p class="hint">Ready-made rooms to start from. Loading one replaces the current room.</p>
-      <ul id="presetList" class="preset-list"></ul>
-    </section>
-    <section class="tab" id="tab-claude">
-      <h3>Let Claude run it</h3>
-      <p class="hint">Adds AirflowLab as a tool in the Claude Desktop app. Claude can then set up rooms, run simulations on your graphics card and compare the results for you. Quit Claude Desktop fully (tray icon &gt; Quit) and open it again after adding.</p>
-      <button id="btnClaudeInstall" class="primary wide">Add AirflowLab to Claude Desktop</button>
-      <div id="claudeStatus" class="status-box"></div>
-      <h3>Ask Claude in any chat</h3>
-      <p class="hint">Saves one file with your room and recent results. Drop it into a chat on claude.ai and ask what to try next.</p>
-      <button id="btnExport" class="wide">Save "Ask Claude" file</button>
-      <h3>Room as JSON</h3>
-      <p class="hint">Copy the room to paste into a chat, or paste back a room Claude edited.</p>
-      <div class="row2"><button id="btnCopyJson">Copy room JSON</button><button id="btnPasteJson">Paste room JSON</button></div>
-      <textarea id="jsonBox" class="json-box" spellcheck="false" placeholder="Paste room JSON here, then press Paste room JSON"></textarea>
-    </section>
-    <section class="tab" id="tab-about">
-      <h3>AirflowLab <span id="ver"></span></h3>
-      <p class="hint">A 3D airflow and heat simulation of your room, run on your graphics card, plus the standard thermal-comfort physics for how much heat leaves your body and how sweaty you'll feel.</p>
-      <button id="btnUpdate" class="wide">Check for updates</button>
-      <div id="updateStatus" class="status-box"></div>
-      <h3>How it works</h3>
-      <ul class="notes">
-        <li><b>Air:</b> lattice Boltzmann (D3Q19) with a Smagorinsky turbulence model, buoyancy and fans as momentum sources.</li>
-        <li><b>Heat:</b> carried by the air (finite-volume, second-order upwind), walls held at the wall temperature, furniture insulating.</li>
-        <li><b>Your body:</b> skin at a temperature set by your activity; heat leaves by convection (ISO 7730, from the simulated air speed at each body part), radiation to the walls, breathing and sweat (Gagge skin wettedness).</li>
-        <li><b>Sweat level:</b> skin wettedness = sweat your body needs to evaporate ÷ the most the air can evaporate. Under 0.2 feels dry; above 0.5 you're soaked; 1.0 or more and the room can't take your heat away.</li>
-      </ul>
-      <div id="gpuInfo" class="hint"></div>
-    </section>
-  </aside>
+<main class="layout room-layout">
+  <aside class="left" id="left"></aside>
 
   <section class="center">
-    <canvas id="view"></canvas>
-    <div class="view-bar">
-      <div class="seg" id="modeSeg"><button data-mode="speed" class="on">Air speed</button><button data-mode="temp">Temperature</button></div>
-      <label class="chk"><input type="checkbox" id="chkParticles" checked> Particles</label>
-      <label class="chk"><input type="checkbox" id="chkSliceY" checked> Floor slice</label>
-      <input type="range" id="sliceY" min="0" max="1" step="0.01" value="0.4" title="Height of the floor slice">
-      <label class="chk"><input type="checkbox" id="chkSliceX"> Side slice</label>
-      <input type="range" id="sliceX" min="0" max="1" step="0.01" value="0.4" title="Position of the side slice">
-      <label class="chk"><input type="checkbox" id="chkSliceZ"> Front slice</label>
-      <input type="range" id="sliceZ" min="0" max="1" step="0.01" value="0.3" title="Position of the front slice">
-      <div class="seg" id="camSeg"><button data-cam="corner">3D</button><button data-cam="top">Top</button><button data-cam="front">Front</button><button data-cam="side">Side</button></div>
-      <button id="btnSnap" title="Save this view as a picture">Save image</button>
+    <div class="view-bar" id="viewBar"></div>
+    <div class="view-box">
+      <canvas id="view"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="fatal" id="fatal"><div></div></div>
     </div>
-    <div class="legend" id="legend"></div>
-    <div class="warnings" id="warnings"></div>
-    <div class="job-banner" id="jobBanner"></div>
-    <div class="fatal" id="fatal"></div>
+    <div class="run-line" id="runLine"></div>
   </section>
 
-  <aside class="right">
-    <div class="plan-wrap">
-      <canvas id="plan"></canvas>
-      <div class="plan-hint">Drag to move · drag the dot to turn · Delete removes</div>
-    </div>
-    <div class="results" id="live"></div>
-    <div class="saved">
-      <div class="saved-head"><h3>Saved results</h3><button id="btnCompare" title="Compare the ticked results">Compare</button></div>
-      <ul id="savedList" class="saved-list"></ul>
-    </div>
+  <aside class="right" id="right">
+    <div class="plan-box"><canvas id="plan"></canvas><p class="plan-hint">Drag to move. Drag the white dot to turn.</p></div>
+    <div id="things"></div>
   </aside>
 </main>
-
-<div class="modal" id="modal"><div class="modal-box"><button class="modal-x" id="modalX">×</button><div id="modalBody"></div></div></div>
 <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

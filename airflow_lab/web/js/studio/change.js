@@ -2,13 +2,13 @@
 // The usual things are on the page, the rest is under "More options", which remembers whether
 // it was open.
 
-import { $, h, fill, button, seg, cards, toggle, slider, numRow, row, text, swatches, COLORS, more, pageRow, pageHead, icon, toast, numBox } from '../ui.js';
-import { lenText, tempText, timeText } from '../units.js';
-import { MEASURE, SPOT, FLOORS, DETAIL, LOOK } from './scene.js';
+import { $, h, fill, button, seg, cards, toggle, slider, numRow, row, text, swatches, COLORS, more, pageRow, pageHead, icon, toast } from '../ui.js';
+import { lenText } from '../units.js';
+import { SPOT } from './scene.js';
 import { THEMES, themeOf } from './frame.js';
 import { stopsOf } from './render.js';
-import { FONTS, PALETTES, SHAPES, WALLS, MOVES, TITLES, NAME_AT, STICKERS, CARD_LOOKS, SOUNDS, READY, takeStyle, applyStyle, plainLook, ownScale } from './looks.js';
-import { MEASURES, showsText, compareText, placeText, spotText, timeLine, paceText, changeText, starOf, inSentence, labelOf, allThings, namesOf, versionName } from './explain.js';
+import { FONTS, PALETTES, SHAPES, WALLS, MOVES, TITLES, NAME_AT, STICKERS, CARD_LOOKS, READY, takeStyle, applyStyle, plainLook, ownScale } from './looks.js';
+import { MEASURES, compareText, placeText, timeLine, paceText, changeText, starOf, inSentence, labelOf, allThings, namesOf, versionName } from './explain.js';
 import { resizeRoom } from './placing.js';
 import { PLACES } from './pick.js';
 import { soundPage, soundLine } from './soundpage.js';
@@ -84,7 +84,7 @@ function airPage(app, s, set) {
       h('h3', {}, 'Your own colors'), h('div', { class: 'swatches' }, ownStops.map((c, i) => h('label', { class: 'sw custom picked', style: `--c:${c}`, title: i === 0 ? 'Lowest' : i === ownStops.length - 1 ? 'Highest' : 'In between' }, h('input', { type: 'color', value: c, oninput: (e) => { e.target.parentElement.style.setProperty('--c', e.target.value); setOwn(i)(e); } }))), h('small', { style: 'align-self:center' }, 'from low to high')),
       w.what === 'heat' || w.what === 'speed' ? [numRow('Lowest color at', w.range?.[0] ?? null, range(0), { kind, units: u, blank: 'automatic' }), numRow('Highest color at', w.range?.[1] ?? null, range(1), { kind, units: u, blank: 'automatic' })] : null])];
 }
-const LOOK_NAMES = { whole: 'Everywhere', sheet: 'One slice', flat: 'Slice, seen flat' }; void LOOK;
+const LOOK_NAMES = { whole: 'Everywhere', sheet: 'One slice', flat: 'Slice, seen flat' };
 
 // ---------- the number ----------
 const WIN = { temp: ['The coolest', 'The warmest'], roomtemp: ['The coolest', 'The warmest'], speed: ['The calmest', 'The breeziest'], smoke: ['The cleanest', 'The smokiest'], escaped: ['Lets out least', 'Lets out most'], drag: ['The least push', 'The most push'], dragrel: ['The least push', 'The most push'], dragcoef: ['The most slippery', 'The least slippery'], lift: ['The least lift', 'The most lift'] };
@@ -148,4 +148,4 @@ function minePage(app, s) {
   return [h('p', { class: 'hint' }, 'Make one clip look the way you like: letters, colors, particles, camera, walls, name, cards. Save it here once, and every new clip starts out like that.'), saved ? h('div', { class: 'looks', style: 'grid-template-columns:1fr' }, h('button', { type: 'button', disabled: true, style: 'opacity:1' }, mini({ theme: saved.theme || 'night', style: saved.style, scale: saved.scales?.[s.show.what] || 'heat' }, 'My style'))) : null, button(saved ? 'Save this clip\'s look instead' : 'Save the look of this clip', keep, { pic: 'save', wide: true, look: saved ? '' : 'go' }), saved ? [toggle('Use it on every new clip', st.mine !== 0, (v) => { st.mine = v ? 1 : 0; app.saveSettings(); }, { hint: 'Ready-made ones and those from Claude too' }), h('div', { class: 'btns three' }, button('Put it on this clip', () => app.edit((q) => { const n = applyStyle(q, st.style); for (const k of Object.keys(q)) delete q[k]; Object.assign(q, n); }), { pic: 'wand' }), button('Forget it', () => { const was = st.style; delete st.style; st.style = null; app.saveSettings(); app.renderPanels(); toast('Style removed.', { action: ['Undo', () => { st.style = was; app.saveSettings(); app.renderPanels(); }] }); }, { pic: 'trash' }))] : null, h('div', { style: 'height:8px' }), button('Back to the normal look', () => app.edit((q) => { const n = plainLook(q); for (const k of Object.keys(q)) delete q[k]; Object.assign(q, n); }), { pic: 'undo', wide: true }),
     h('h3', {}, 'My channel'), text('Name on every video', st.handle, (v) => { st.handle = v; app.saveSettings(); app.preview(400); }, { max: 40, hint: '@mychannel' }), text('My hashtags', st.tags, (v) => { st.tags = v; app.saveSettings(); }, { max: 200, hint: '#airflowlab' }), row('Numbers on the video in', seg([['us', '°F, mph'], ['metric', '°C, km/h']], s.units, (v) => { st.units = v; app.saveSettings(); app.edit((q) => { q.units = v; }); }))];
 }
-void MEASURE; void FLOORS; void DETAIL; void tempText; void timeText; void showsText; void spotText; void numBox;
+

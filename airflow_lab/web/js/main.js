@@ -1,17 +1,23 @@
-// AirflowLab app: wires the room editor, the GPU solver, the 3D view, the
-// results panel and the job queue (simulations Claude asks for).
+// My room: your room in 3D, the air in it worked out on the graphics card, and how it feels on
+// your skin. This file runs the simulation and keeps the room and its history; the panels are in
+// js/room/ (left: panels.js, right: things.js, setup.js, spot.js, guide.js).
 
-import { normalizeScenario, buildGrid, cellSizeFor, newId, fanSpeed, KIND } from './scenario.js';
+import { normalizeScenario, buildGrid, cellSizeFor, fanSpeed } from './scenario.js';
 import { initGPU, Solver, maxCellsFor } from './solver.js';
 import { View } from './render.js';
 import { Plan } from './plan.js';
 import { bodyParams, heatBalance, partAirFrom, averageBalances } from './comfort.js';
+import { $, h, fill, button, toggle, seg, icon, toast, typing, dialogOpen, more, rememberIn } from './ui.js';
+import { tempText, speedText, lenText } from './units.js';
+import { startUpdates, restarted } from './updates.js';
+import { renderLeft, fillAnswer, READY_AT } from './room/panels.js';
+import { renderRight, placeNew } from './room/things.js';
+import { welcome, openHelp } from './room/guide.js';
+import { setupBedroom } from './room/setup.js';
+import { spotBusy, stopSpots } from './room/spot.js';
 
 const TOKEN = document.querySelector('meta[name=app-token]').content;
-const VERSION = document.querySelector('meta[name=app-version]').content;
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : (+v).toFixed(d));
+const clone = (v) => JSON.parse(JSON.stringify(v));
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {
@@ -19,11 +25,12 @@ async function api(path, opts = {}) {
     headers: { 'X-Token': TOKEN, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  if (opts.raw) return r;
   const j = await r.json().catch(() => ({}));
+  if (restarted(r.status, j.error)) return new Promise(() => {});  // AirflowLab restarted: this window reloads by itself
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+const api2 = (method, path, body) => api(path, { method, body });  // the shape help.js uses
 function report(err) { console.error(err); api('/api/log', { body: { message: String(err?.stack || err) } }).catch(() => {}); }
 window.addEventListener('error', (e) => report(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => report(e.reason));
@@ -31,36 +38,46 @@ window.addEventListener('unhandledrejection', (e) => report(e.reason));
 const S = {
   cat: null, scen: null, gpu: null, solver: null, view: null, plan: null, grid: null,
   running: true, batch: 8, sel: null, rev: 0, saveTimer: null, measure: null, results: [], compareSel: new Set(),
-  live: null, liveRoom: null, lastSample: 0, sampling: false, rate: 0, frameMs: 0, warnings: [],
+  live: null, liveRoom: null, lastSample: 0, sampling: false, rate: 0, warnings: [],
+  settings: { seen: '', roomseen: '', more: '' }, units: 'us', step: 'room', page: null, hist: [], at: -1, presets: [], spot: null,
+  layers: { y: 0.45, x: 0.5, z: 0.5, floor: true, side: false, front: false },
 };
 
 // ---------------------------------------------------------------- startup
 async function start() {
-  $('ver').textContent = VERSION;
   S.cat = await (await fetch('/static/catalog.json')).json();
-  const st = await api('/api/state');
+  const [st, settings] = await Promise.all([api('/api/state'), api('/api/studio/settings').catch(() => ({}))]);
+  Object.assign(S.settings, settings); S.units = S.settings.units === 'metric' ? 'metric' : 'us';
+  rememberIn((S.settings.more || '').split(',').filter(Boolean), (list) => saveSettings({ more: list.join(',') }));
+  saveSettings({ page: 'room' });
   S.scen = normalizeScenario(st.scenario, S.cat);
   S.rev = st.scenarioRev; S.results = st.results;
-  S.plan = new Plan($('plan'), S.cat, { onSelect: selectThing, onChange: () => changed('plan') });
-  buildStaticUI();
-  renderAll();
-  renderSaved();
+  remember();
+  S.plan = new Plan($('#plan'), S.cat, { onSelect: (id, dragging) => select(id, dragging), onChange: () => changed('plan') });
+  S.plan.units = S.units;
+  buildChrome();
+  S.step = ['room', 'feel', 'spot'].includes(S.settings.roomstep) ? S.settings.roomstep : 'room';
+  S.plan.set(S.scen);
+  step(S.step);
+  startUpdates({ settings: S.settings, busy: () => !!S.measure });
+  api('/api/presets').then((list) => { S.presets = list; if (S.step === 'room') renderLeft(app); }).catch(report);
+  if (!known('welcome')) setTimeout(() => welcome(app), 300);
   try {
     S.gpu = await initGPU();
   } catch (e) {
-    showFatal(`<h2>Your graphics card isn't available to AirflowLab</h2><p>${esc(e.message)}</p><p>AirflowLab runs its simulation on the graphics card through WebGPU, which Microsoft Edge and Chrome support on Windows 10 and 11. Update Edge (Settings &gt; About) and your graphics driver (AMD Software: Adrenalin Edition), then reopen AirflowLab. In Edge, <b>edge://gpu</b> shows whether WebGPU is on.</p>`);
+    showFatal([h('h2', {}, "My room can't use your graphics card"), h('p', {}, 'It needs the graphics card to work out the air. Usually an update fixes this: first Microsoft Edge (menu > Help > About Microsoft Edge), then the graphics driver from the maker of your card.'), h('p', { class: 'hint' }, `What the PC said: ${e.message}`)]);
     return;
   }
-  S.gpu.device.lost.then((info) => showFatal(`<h2>The graphics card stopped responding</h2><p>${esc(info.message)}</p><p>Try a lower detail setting, then reopen AirflowLab.</p>`));
-  $('gpuInfo').textContent = 'Graphics: ' + S.gpu.name;
-  S.view = new View(S.gpu, $('view'));
+  S.gpu.device.lost.then((info) => showFatal([h('h2', {}, 'The graphics card took a break'), h('p', {}, 'That often happens when its driver updates or a game takes over. Your room is saved.'), h('p', { class: 'hint' }, info.message || ''), button('Start again', () => location.reload(), { look: 'go' })]));
+  S.view = new View(S.gpu, $('#view'));
   S.view.bindControls();
   rebuild();
+  S.view.setView('corner');
   requestAnimationFrame(frame);
   setInterval(poll, 1000);
 }
 
-function showFatal(html) { $('fatal').innerHTML = `<div>${html}</div>`; $('fatal').classList.add('on'); }
+function showFatal(kids) { fill($('#fatal div'), kids); $('#fatal').classList.add('on'); }
 
 // Recreate the grid and solver for the current room.
 function rebuild() {
@@ -75,19 +92,19 @@ function rebuild() {
     S.solver = new Solver(S.gpu, S.grid, scen, cat, bodyParams(S.grid, cat));
   } catch (e) {
     report(e);
-    showFatal(`<h2>Couldn't set up the simulation</h2><p>${esc(e.message)}</p><p>Try a lower detail setting.</p>`);
+    showFatal([h('h2', {}, "The room couldn't be set up"), h('p', {}, 'The detail may be too fine for this graphics card. Try a coarser detail under The room > More options.'), h('p', { class: 'hint' }, e.message), button('Use Quick detail', () => { $('#fatal').classList.remove('on'); S.scen.sim.quality = 'fast'; changed('quality'); }, { look: 'go' })]);
     return;
   }
+  $('#fatal').classList.remove('on');
   S.view.attach(S.solver, scen);
   const temps = [scen.room.air_temp, scen.room.wall_temp, ...scen.objects.filter(o => o.temp != null).map(o => o.temp), ...scen.objects.filter(o => o.outdoor_temp != null).map(o => o.outdoor_temp)];
   S.view.opts.tMin = Math.floor(Math.min(...temps) - 0.5);
   S.view.opts.tMax = Math.ceil(Math.max(scen.room.air_temp + 4, Math.max(...temps) + 1));
   const fastest = Math.max(1, ...scen.objects.map(o => fanSpeed(o, cat) || 0));
   S.view.opts.speedMax = Math.round(Math.min(3, Math.max(0.6, fastest * 0.5)) * 10) / 10;
-  applySliceInputs();
+  applyLayers();
   renderLegend();
   S.warnings = S.grid.warnings;
-  renderWarnings();
   S.live = null; S.liveRoom = null; S.batch = 4; S.lastSample = 0;
   renderLive();
 }
@@ -108,7 +125,7 @@ async function frame() {
       S.view.draw(steps);
       const t0 = performance.now();
       await S.gpu.device.queue.onSubmittedWorkDone();
-      const ms = Math.max(1, performance.now() - t0 + (now - t0 > 0 ? 0 : 0));
+      const ms = Math.max(1, performance.now() - t0);
       if (steps) {
         const target = S.measure ? 70 : 28;
         S.batch = Math.max(1, Math.min(600, Math.round(S.batch * Math.min(2, Math.max(0.5, target / ms)))));
@@ -154,20 +171,24 @@ async function takeSample(sv) {
   renderLive();
 }
 
-// ---------------------------------------------------------------- measuring (manual or for Claude)
-function startMeasure({ seconds = 40, average, label, job = null }) {
-  if (!S.solver) return;
+// ---------------------------------------------------------------- measuring (a saved test, the best-spot search, or for Claude)
+// onDone(result): used instead of saving (the best-spot search); onStop(why): told when it is cancelled.
+function startMeasure({ seconds = 40, average, label, job = null, onDone = null, onStop = null }) {
+  if (!S.solver) return false;
   S.solver.reset();
   S.live = null; S.liveRoom = null;
-  S.measure = { solver: S.solver, seconds, average: Math.min(average ?? Math.min(15, seconds / 3), seconds), label, job, you: [], rooms: [], others: [], started: performance.now(), lastProgress: 0 };
-  renderJobBanner();
+  S.measure = { solver: S.solver, seconds, average: Math.min(average ?? Math.min(15, seconds / 3), seconds), label, job, onDone, onStop, you: [], rooms: [], others: [], started: performance.now(), lastProgress: 0 };
+  S.running = true;
+  renderRunLine();
+  return true;
 }
 
 function cancelMeasure(why) {
   const m = S.measure; if (!m) return;
   S.measure = null;
   if (m.job) api(`/api/jobs/${m.job.id}/done`, { body: { error: why || 'cancelled' } }).catch(report);
-  renderJobBanner();
+  m.onStop?.(why);
+  renderRunLine(); renderLive();
 }
 
 async function finishMeasure() {
@@ -177,23 +198,25 @@ async function finishMeasure() {
   const you = averageBalances(m.you);
   const others = (m.others[0] || []).map((_, i) => ({ name: sv.grid.bodies[i + 1].name, ...summ(averageBalances(m.others.map(o => o[i]))) }));
   const result = {
-    label: m.label || S.scen.name, created: Date.now() / 1000, scenario: S.scen,
+    label: m.label || S.scen.name, created: Date.now() / 1000, scenario: clone(S.scen),
     sim_seconds: sv.time, averaged_seconds: m.average, quality: S.scen.sim.quality, cell_size: sv.grid.dx, cells: sv.grid.n,
     grid: [sv.grid.nx, sv.grid.ny, sv.grid.nz], gpu: S.gpu.name, wall_seconds: (performance.now() - m.started) / 1000,
     you, others, room: { mean_temp: avgRoom('mean_temp'), mean_speed: avgRoom('mean_speed'), max_speed: avgRoom('max_speed') },
     warnings: sv.grid.warnings, model: { effective_viscosity: sv.effNu, time_step: sv.dt },
   };
+  renderRunLine();
+  if (m.onDone) { m.onDone(result); return; }
   try {
     if (m.job) await api(`/api/jobs/${m.job.id}/done`, { body: { result } });
     else await api('/api/results', { body: result });
   } catch (e) { report(e); }
-  renderJobBanner();
   await refreshSaved();
-  flash(`Saved “${result.label}”: ${you.verdict}`);
+  toast(m.job ? `Claude's test is done: ${result.label}` : `Saved "${result.label}". It is under Saved tests.`);
 }
 function summ(b) { return b ? { wettedness: b.wettedness, verdict: b.verdict, heat_removed_w: b.heat_removed_w, metabolic_w: b.metabolic_w, air_speed_at_skin: b.air_speed_at_skin, air_temp_at_skin: b.air_temp_at_skin } : {}; }
+async function refreshSaved() { try { S.results = await api('/api/results'); } catch (e) { report(e); } if (S.step === 'feel') renderLeft(app); }
 
-// ---------------------------------------------------------------- talking to the app (jobs, room changes)
+// ---------------------------------------------------------------- talking to the app (jobs from Claude, room changes)
 let polling = false;
 async function poll() {
   if (polling) return; polling = true;
@@ -202,29 +225,30 @@ async function poll() {
     if (p.job) await runJob(p.job);
     else if (p.scenarioRev && p.scenarioRev !== S.rev && !S.measure) {
       const st = await api('/api/state');
-      S.rev = st.scenarioRev; S.scen = normalizeScenario(st.scenario, S.cat);
-      renderAll(); rebuild(); flash('Room updated by Claude');
+      S.rev = st.scenarioRev; S.scen = normalizeScenario(st.scenario, S.cat); remember();
+      renderAll(); rebuild(); toast('Claude changed the room.', { action: ['Undo', undo] });
     }
     const m = S.measure;
     if (m?.job && performance.now() - m.lastProgress > 1000 && m.solver) {
       m.lastProgress = performance.now();
       const prog = Math.min(0.99, m.solver.time / m.seconds);
-      api(`/api/jobs/${m.job.id}/progress`, { body: { progress: prog, message: `${fmt(m.solver.time, 0)} of ${m.seconds} s simulated` } }).catch(() => {});
+      api(`/api/jobs/${m.job.id}/progress`, { body: { progress: prog, message: `${Math.round(m.solver.time)} of ${m.seconds} s simulated` } }).catch(() => {});
     }
   } catch (e) { /* the app may be restarting */ }
   polling = false;
 }
 
 async function runJob(job) {
+  if (spotBusy()) stopSpots(app, 'Claude asked for a test');
   if (S.measure) cancelMeasure('replaced by a new job');
   try {
     S.scen = normalizeScenario(job.scenario, S.cat);
     S.scen.sim.quality = job.quality || S.scen.sim.quality;
+    remember();
     const r = await api('/api/scenario', { body: { scenario: S.scen } });
     S.rev = r.scenarioRev;
     renderAll(); rebuild();
     if (!S.solver) throw new Error('the simulation could not be set up');
-    S.running = true; renderRunBtn();
     startMeasure({ seconds: job.seconds, average: job.average, label: job.label, job });
   } catch (e) {
     report(e);
@@ -232,363 +256,188 @@ async function runJob(job) {
   }
 }
 
-// ---------------------------------------------------------------- editing
-function changed(from) {
-  if (S.measure) cancelMeasure('the room was edited');
+// ---------------------------------------------------------------- the room: changes, history, saving
+// Every change goes through here: checked, drawn, saved after a moment, and kept for Undo.
+function changed(from, { keep = true } = {}) {
+  if (S.measure && !S.measure.job && from !== 'spot') cancelMeasure('the room was edited');
+  if (spotBusy() && from !== 'spot') stopSpots(app, 'the room was changed');
   S.scen = normalizeScenario(S.scen, S.cat);
-  if (from !== 'plan') S.plan.set(S.scen); else S.plan.draw();
-  renderThingList(); renderInspector();
-  if (from === 'plan' || from === 'person') renderPersonForm();
+  if (keep) remember();
+  S.plan.set(S.scen);
+  renderPanels();
   rebuild();
-  clearTimeout(S.saveTimer);
+  save();
+}
+function save() {
+  clearTimeout(S.saveTimer); $('#saved').textContent = '';
   S.saveTimer = setTimeout(async () => {
-    try { const r = await api('/api/scenario', { body: { scenario: S.scen } }); S.rev = r.scenarioRev; } catch (e) { report(e); }
+    try { const r = await api('/api/scenario', { body: { scenario: S.scen } }); S.rev = r.scenarioRev; $('#saved').textContent = 'Saved'; } catch (e) { report(e); $('#saved').textContent = 'Not saved yet'; }
   }, 400);
 }
+function remember() {  // one step of Undo; the same room twice in a row counts once
+  const now = JSON.stringify(S.scen);
+  if (S.hist[S.at] === now) return;
+  S.hist = S.hist.slice(0, S.at + 1); S.hist.push(now);
+  if (S.hist.length > 80) S.hist.shift();
+  S.at = S.hist.length - 1; renderUndo();
+}
+function goTo(at) {
+  if (at < 0 || at >= S.hist.length) return;
+  if (S.measure && !S.measure.job) cancelMeasure('undo');
+  if (spotBusy()) stopSpots(app, 'undo');
+  S.at = at; S.scen = normalizeScenario(JSON.parse(S.hist[at]), S.cat);
+  if (S.sel && S.sel !== '__you' && !S.scen.objects.some(o => o.id === S.sel)) S.sel = null;
+  S.plan.select(S.sel); S.plan.set(S.scen); renderPanels(); rebuild(); save(); renderUndo();
+}
+const undo = () => goTo(S.at - 1), redo = () => goTo(S.at + 1);
+function renderUndo() { const u = $('#btnUndo'), r = $('#btnRedo'); if (u) u.disabled = S.at <= 0; if (r) r.disabled = S.at >= S.hist.length - 1; }
+// a whole new room (ready-made, the bedroom setup, a saved test): one step back is the old room
+function setRoom(scen, why) {
+  S.scen = normalizeScenario(clone(scen), S.cat); S.sel = null; S.plan.select(null);
+  changed('room');
+  if (why) toast(why, { action: ['Undo', undo] });
+}
 
-function selectThing(id, dragging = false) {
+// a new name changes nothing in the air: no restart, and typing stays where it is
+let nameTimer;
+function renamed() { S.plan.draw(); save(); clearTimeout(nameTimer); nameTimer = setTimeout(remember, 700); }
+function select(id, dragging = false) {
   S.sel = id;
-  if (!dragging) { renderThingList(); renderInspector(); if (id && id !== '__you') openTab('things'); }
-  else renderInspector(true);
+  if (dragging) { renderRight(app, { valuesOnly: true }); return; }
+  S.plan.select(id); renderRight(app);
 }
-
-// ---------------------------------------------------------------- UI: forms
-function field(container, key, def, value, onSet, info = {}) {
-  const lab = document.createElement('label'); lab.textContent = info.label || def.label || key;
-  const ctl = document.createElement('div'); ctl.className = 'ctl';
-  let el;
-  const opts = info.options || def.options;
-  if (opts) {
-    el = document.createElement('select');
-    for (const o of opts) { const op = document.createElement('option'); op.value = o; op.textContent = o.replace(/_/g, ' '); el.appendChild(op); }
-    el.value = value; el.onchange = () => onSet(el.value);
-  } else if (info.kind === 'bool') {
-    el = document.createElement('input'); el.type = 'checkbox'; el.checked = !!value; el.onchange = () => onSet(el.checked);
-  } else if (info.kind === 'text') {
-    el = document.createElement('input'); el.type = 'text'; el.value = value ?? ''; el.style.width = '150px'; el.onchange = () => onSet(el.value);
-  } else {
-    el = document.createElement('input'); el.type = 'number';
-    el.step = info.step ?? def.step ?? (def.unit === 'm' ? 0.05 : 0.5);
-    if ((info.min ?? def.min) != null) el.min = info.min ?? def.min;
-    if ((info.max ?? def.max) != null) el.max = info.max ?? def.max;
-    el.value = value == null ? '' : Math.round(value * 1000) / 1000;
-    if (info.optional) el.placeholder = 'auto';
-    el.onchange = () => onSet(el.value === '' ? (info.optional ? null : value) : +el.value);
-  }
-  el.dataset.key = key;
-  ctl.appendChild(el);
-  const unit = info.unit || def.unit;
-  if (unit) { const u = document.createElement('span'); u.className = 'unit'; u.textContent = unit; ctl.appendChild(u); }
-  container.append(lab, ctl);
-  return el;
-}
-
-function renderRoomForm() {
-  const f = $('roomForm'); f.innerHTML = '';
-  for (const [k, def] of Object.entries(S.cat.room)) field(f, k, def, S.scen.room[k], (v) => { S.scen.room[k] = v; changed('room'); });
-}
-function renderPersonForm() {
-  const f = $('personForm'); f.innerHTML = '';
-  const fi = S.cat.field_info;
-  for (const [k, def] of Object.entries(S.cat.person)) {
-    if ((k === 'cover' || k === 'cover_parts') && S.scen.person.posture !== 'lying') continue;
-    if (k === 'cover_parts' && S.scen.person.cover === 'none') continue;
-    field(f, k, def, S.scen.person[k], (v) => { S.scen.person[k] = v; changed('person'); }, { ...(fi[k] && !def.options ? fi[k] : {}), label: def.label, unit: def.unit, step: k === 'yaw' ? 5 : 0.05 });
-  }
-}
-
-const CAT_COL = { fan: '#4f86f0', ac: '#3cc8e6', opening: '#5ac878', heat: '#f08a3c', furniture: '#7d8aa8', person: '#e8b89c' };
-function renderThingList() {
-  const ul = $('thingList'); ul.innerHTML = '';
-  const you = document.createElement('li');
-  you.innerHTML = `<span class="dot" style="background:${CAT_COL.person}"></span>You<span class="t">${esc(S.scen.person.posture)}</span>`;
-  you.className = S.sel === '__you' ? 'sel' : ''; you.onclick = () => { S.plan.select('__you'); selectThing('__you'); openTab('room'); };
-  ul.appendChild(you);
-  for (const o of S.scen.objects) {
-    const t = S.cat.types[o.type];
-    const li = document.createElement('li');
-    li.className = o.id === S.sel ? 'sel' : '';
-    const extra = t.speeds ? `${o.speed != null ? o.speed + ' m/s' : o.setting}` : o.type === 'box' ? o.kind : o.type === 'heat_source' ? `${Math.round(o.power)} W` : t.label;
-    li.innerHTML = `<span class="dot" style="background:${CAT_COL[t.category]}"></span>${esc(o.name || t.label)}<span class="t">${esc(extra)}</span>`;
-    li.onclick = () => { S.plan.select(o.id); selectThing(o.id); };
-    ul.appendChild(li);
-  }
-}
-
-function renderInspector(valuesOnly = false) {
-  const box = $('inspector');
-  const o = S.scen.objects.find(x => x.id === S.sel);
-  if (!o) { box.innerHTML = S.scen.objects.length ? '<p class="hint">Pick something in the list or on the floor plan to change it.</p>' : '<p class="hint">Add fans, vents, windows, furniture and heat sources above.</p>'; return; }
-  if (valuesOnly) {
-    for (const el of box.querySelectorAll('[data-key]')) { const v = o[el.dataset.key]; if (el.type === 'number') el.value = v == null ? '' : Math.round(v * 1000) / 1000; else if (el.type !== 'checkbox') el.value = v; }
-    return;
-  }
-  const t = S.cat.types[o.type];
-  box.innerHTML = `<h3>${esc(t.label)}</h3>`;
-  const f = document.createElement('div'); f.className = 'form'; box.appendChild(f);
-  for (const k of t.fields) {
-    const info = { ...(S.cat.field_info[k] || {}) };
-    if (k === 'kind') info.options = t.kinds;
-    if (k === 'speed') info.label = `Speed (${t.speeds ? Object.entries(t.speeds).map(([a, b]) => `${a[0].toUpperCase()} ${b}`).join(' · ') : ''})`;
-    field(f, k, {}, o[k], (v) => { o[k] = v; changed('inspector'); }, info);
-  }
-  const btns = document.createElement('div'); btns.className = 'btns';
-  const dup = document.createElement('button'); dup.textContent = 'Duplicate';
-  dup.onclick = () => { const c = { ...o, id: newId(), name: o.name }; if (c.x != null) c.x = Math.min(S.scen.room.width - 0.1, c.x + 0.3); if (c.along != null) c.along += 0.3; S.scen.objects.push(c); S.sel = c.id; S.plan.select(c.id); changed('inspector'); };
-  const del = document.createElement('button'); del.textContent = 'Delete';
-  del.onclick = () => removeSelected();
-  btns.append(dup, del); box.appendChild(btns);
-}
-
-function removeSelected() {
-  const i = S.scen.objects.findIndex(x => x.id === S.sel);
+function remove(id = S.sel) {
+  const i = S.scen.objects.findIndex(x => x.id === id);
   if (i < 0) return;
-  S.scen.objects.splice(i, 1); S.sel = null; S.plan.select(null); changed('inspector');
+  const name = S.scen.objects[i].name || S.cat.types[S.scen.objects[i].type].label;
+  S.scen.objects.splice(i, 1); if (S.sel === id) S.sel = null; S.plan.select(S.sel);
+  changed('remove'); toast(`Took out ${name}.`, { action: ['Undo', undo] });
 }
-
-function addThing(type) {
-  const t = S.cat.types[type], R = S.scen.room;
-  const o = { id: newId(), type, ...JSON.parse(JSON.stringify(t.defaults)), name: t.defaults.name || t.label };
-  if (o.x != null) o.x = Math.min(o.x, R.width - 0.3);
-  if (o.z != null) o.z = Math.min(o.z, R.depth - 0.3);
-  if (o.along != null) o.along = Math.min(o.along, (o.wall === 'left' || o.wall === 'right' ? R.depth : R.width) - 0.5);
-  if (type === 'box' || type === 'heat_source' || type === 'ceiling_fan' || type === 'ceiling_vent') { o.x = R.width / 2; o.z = R.depth / 2; }
+function add(type, opts = {}) {
+  const o = placeNew(app, type, opts);
   S.scen.objects.push(o); S.sel = o.id; S.plan.select(o.id);
   changed('add');
+  return o;
 }
 
-// ---------------------------------------------------------------- UI: results
-function renderLive() {
-  const el = $('live');
-  const y = S.live?.you;
-  if (!y) { el.innerHTML = `<h3>How you're doing</h3><p class="hint">Starting… the air takes a few seconds of simulated time to get going.</p>`; return; }
-  const pos = Math.min(1, y.wettedness / 1.0) * 100;
-  const M = y.metabolic_w, cap = Math.max(M, y.cooling_capacity_w, 1);
-  const seg = (v, c, t) => `<div title="${t}: ${fmt(v, 0)} W" style="width:${Math.max(0, v) / cap * 100}%;background:${c}"></div>`;
-  const parts = y.parts.map(p => `<tr><td>${p.name}</td><td>${fmt(p.speed, 2)}</td><td>${fmt(p.airTemp, 1)}</td><td>${fmt(p.conv + p.rad, 0)}</td><td>${fmt(p.evapMax, 0)}</td></tr>`).join('');
-  const m = S.measure;
-  el.innerHTML = `
-    <h3>How you're doing ${m ? '<span style="color:var(--accent2)">· measuring</span>' : '<span style="color:var(--dim);text-transform:none;letter-spacing:0">(live)</span>'}</h3>
-    <div class="verdict">${esc(y.verdict)}</div>
-    <div class="gauge"><div class="needle" style="left:calc(${pos}% - 2px)"></div></div>
-    <div class="gauge-labels"><span>dry</span><span>clammy</span><span>sweaty</span><span>soaked</span></div>
-    <div class="kv">
-      <span>Skin wettedness</span><span><b>${fmt(y.wettedness, 2)}</b></span>
-      <span>Air at your skin</span><span>${fmt(y.air_speed_at_skin, 2)} m/s · ${fmt(y.air_temp_at_skin, 1)} °C</span>
-      <span>Heat you make</span><span>${fmt(M, 0)} W</span>
-      <span>Room can take away (max)</span><span>${fmt(y.cooling_capacity_w, 0)} W</span>
-      <span>Sweat</span><span>${fmt(y.sweat_l_per_hour * 1000, 0)} ml/h evaporating</span>
-    </div>
-    <div class="budget">
-      <div class="b">${seg(y.convection_w, '#4f86f0', 'Convection')}${seg(y.radiation_w, '#8f6fe0', 'Radiation')}${seg(y.breathing_w, '#6fb0c0', 'Breathing')}${seg(y.sweat_evaporated_w, '#39d3a6', 'Sweat drying')}${seg(Math.max(0, y.sweat_capacity_w - y.sweat_evaporated_w), '#39d3a633', 'Spare sweat capacity')}</div>
-      <div class="lg"><span><i style="background:#4f86f0"></i>air ${fmt(y.convection_w, 0)} W</span><span><i style="background:#8f6fe0"></i>walls ${fmt(y.radiation_w, 0)} W</span><span><i style="background:#6fb0c0"></i>breath ${fmt(y.breathing_w, 0)} W</span><span><i style="background:#39d3a6"></i>sweat ${fmt(y.sweat_evaporated_w, 0)} W</span></div>
-    </div>
-    <table class="parts"><tr><th>Part</th><th>m/s</th><th>°C</th><th>dry W</th><th>sweat max W</th></tr>${parts}</table>
-    ${S.liveRoom ? `<div class="kv"><span>Room average</span><span>${fmt(S.liveRoom.mean_temp, 1)} °C · ${fmt(S.liveRoom.mean_speed, 2)} m/s</span></div>` : ''}`;
+// ---------------------------------------------------------------- settings and words seen once
+function saveSettings(part) { Object.assign(S.settings, part); api('/api/studio/settings', { body: part }).catch(() => {}); }
+const known = (k) => (S.settings.roomseen || '').split(',').includes(k);
+const saw = (k) => { if (!known(k)) saveSettings({ roomseen: [...(S.settings.roomseen || '').split(',').filter(Boolean), k].join(',') }); };
+function setUnits(u) {
+  S.units = u; S.plan.units = u; S.plan.draw(); saveSettings({ units: u });
+  renderLegend(); renderPanels(); renderRunLine();
 }
 
-function renderStats() {
-  const sv = S.solver; if (!sv) return;
-  const g = sv.grid;
-  $('simStats').textContent = `${fmt(sv.time, 1)} s simulated · ${fmt(S.rate, 2)}× real time · ${g.nx - 2}×${g.ny - 2}×${g.nz - 2} cells (${(g.dx * 100).toFixed(1)} cm)`;
-  const m = S.measure;
-  if (m) {
-    const p = Math.min(1, sv.time / m.seconds);
-    const bar = $('jobBanner').querySelector('.pbar div'); if (bar) bar.style.width = (p * 100).toFixed(1) + '%';
-    const t = $('jobBanner').querySelector('.jt'); if (t) t.textContent = `${fmt(sv.time, 0)} / ${m.seconds} s`;
-  }
+// ---------------------------------------------------------------- the window around the room
+const STEPS = [['room', 'Your room'], ['feel', 'How it feels'], ['spot', 'Best spot for a fan']];
+function step(n, page = null) {
+  if (n !== S.step) S.page = null;
+  if (page) S.page = page;
+  S.step = n; document.body.dataset.step = n;
+  for (const b of $('#steps').children) { const on = b.dataset.step === n; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'step' : 'false'); }
+  if (S.settings.roomstep !== n) saveSettings({ roomstep: n });
+  renderPanels(); renderRunLine();
 }
+function renderPanels() { renderLeft(app); renderRight(app); renderUndo(); }
+function renderAll() { S.plan.set(S.scen); renderPanels(); }
 
-function renderJobBanner() {
-  const b = $('jobBanner'), m = S.measure;
-  if (!m) { b.classList.remove('on'); b.innerHTML = ''; $('btnMeasure').textContent = 'Measure & save'; return; }
-  b.innerHTML = `${m.job ? 'Claude asked for' : 'Measuring'}: <b>${esc(m.label || S.scen.name)}</b> · <span class="jt"></span> <button id="btnCancelJob" style="margin-left:8px">Cancel</button><div class="pbar"><div></div></div>`;
-  b.classList.add('on');
-  $('btnCancelJob').onclick = () => cancelMeasure('cancelled in the app');
-  $('btnMeasure').textContent = 'Measuring…';
-}
-
-function renderWarnings() {
-  $('warnings').innerHTML = S.warnings.map(w => `<div>${esc(w)}</div>`).join('');
-}
-
-function renderLegend() {
-  const o = S.view.opts, speed = o.mode === 'speed';
-  const grad = speed ? 'linear-gradient(90deg,#30123b,#4662d7,#36a9e1,#1be5b5,#74fe5d,#c9ef34,#fbb938,#f56918,#c92903,#7a0403)'
-    : 'linear-gradient(90deg,#3b4cc0,#dddddd,#b40426)';
-  $('legend').innerHTML = speed
-    ? `Air speed (m/s)<div class="bar" style="background:${grad}"></div><div class="ticks"><span>0</span><span>max <input id="lgMax" type="number" step="0.1" min="0.1" value="${o.speedMax}"></span></div>`
-    : `Temperature (°C)<div class="bar" style="background:${grad}"></div><div class="ticks"><span><input id="lgMin" type="number" step="0.5" value="${o.tMin}"></span><span><input id="lgMax" type="number" step="0.5" value="${o.tMax}"></span></div>`;
-  if (speed) $('lgMax').onchange = (e) => { o.speedMax = Math.max(0.1, +e.target.value); };
-  else { $('lgMin').onchange = (e) => { o.tMin = +e.target.value; }; $('lgMax').onchange = (e) => { o.tMax = +e.target.value; }; }
-}
-
-async function refreshSaved() { try { S.results = await api('/api/results'); } catch (e) { report(e); } renderSaved(); }
-function renderSaved() {
-  const ul = $('savedList'); ul.innerHTML = '';
-  if (!S.results.length) { ul.innerHTML = '<li class="hint" style="display:block">Press “Measure & save” to keep a result, then compare setups.</li>'; return; }
-  for (const r of S.results) {
-    const li = document.createElement('li');
-    li.innerHTML = `<input type="checkbox" ${S.compareSel.has(r.id) ? 'checked' : ''}><span class="lab" title="${esc(r.verdict)}">${esc(r.label)}</span><span class="w lvl${r.level ?? 1}" title="skin wettedness">${fmt(r.wettedness, 2)}</span><button class="del" title="Delete">×</button>`;
-    li.querySelector('input').onchange = (e) => { e.target.checked ? S.compareSel.add(r.id) : S.compareSel.delete(r.id); };
-    li.querySelector('.lab').onclick = () => showResult(r.id);
-    li.querySelector('.del').onclick = async () => { await api('/api/results/delete', { body: { id: r.id } }); S.compareSel.delete(r.id); refreshSaved(); };
-    ul.appendChild(li);
-  }
-}
-
-async function showResult(id) {
-  const r = await api('/api/result?id=' + encodeURIComponent(id));
-  const y = r.you || {};
-  modal(`<h2 style="margin-top:0">${esc(r.label)}</h2>
-    <p><b>${esc(y.verdict)}</b></p>
-    <table class="cmp">
-      <tr><td>Skin wettedness</td><td>${fmt(y.wettedness, 2)}</td></tr>
-      <tr><td>Heat you make</td><td>${fmt(y.metabolic_w, 0)} W</td></tr>
-      <tr><td>Taken away now</td><td>${fmt(y.heat_removed_w, 0)} W (air ${fmt(y.convection_w, 0)}, walls ${fmt(y.radiation_w, 0)}, breath ${fmt(y.breathing_w, 0)}, sweat ${fmt(y.sweat_evaporated_w, 0)})</td></tr>
-      <tr><td>Most it could take</td><td>${fmt(y.cooling_capacity_w, 0)} W</td></tr>
-      <tr><td>Air at your skin</td><td>${fmt(y.air_speed_at_skin, 2)} m/s · ${fmt(y.air_temp_at_skin, 1)} °C</td></tr>
-      <tr><td>Room</td><td>${fmt(r.room?.mean_temp, 1)} °C · ${fmt(r.room?.mean_speed, 2)} m/s average</td></tr>
-      <tr><td>Simulation</td><td>${fmt(r.sim_seconds, 0)} s, averaged over the last ${fmt(r.averaged_seconds, 0)} s · ${(r.cell_size * 100).toFixed(1)} cm cells · took ${fmt(r.wall_seconds, 0)} s</td></tr>
-    </table>
-    <p style="margin-top:14px"><button id="btnLoadRes" class="primary">Open this room</button></p>`);
-  $('btnLoadRes').onclick = () => { S.scen = normalizeScenario(r.scenario, S.cat); closeModal(); renderAll(); changed('load'); };
-}
-
-async function compare() {
-  const ids = [...S.compareSel];
-  if (ids.length < 2) { flash('Tick two or more saved results to compare.'); return; }
-  const rs = (await Promise.all(ids.map(id => api('/api/result?id=' + encodeURIComponent(id)).catch(() => null)))).filter(Boolean);
-  rs.sort((a, b) => (a.you?.wettedness ?? 9) - (b.you?.wettedness ?? 9));
-  const rows = rs.map((r, i) => { const y = r.you || {}; return `<tr class="${i === 0 ? 'best' : ''}"><td>${esc(r.label)}</td><td>${fmt(y.wettedness, 2)}</td><td>${fmt(y.heat_removed_w, 0)}</td><td>${fmt(y.cooling_capacity_w, 0)}</td><td>${fmt(y.convection_w, 0)}</td><td>${fmt(y.sweat_capacity_w, 0)}</td><td>${fmt(y.air_speed_at_skin, 2)}</td><td>${fmt(y.air_temp_at_skin, 1)}</td></tr>`; }).join('');
-  modal(`<h2 style="margin-top:0">Driest first</h2><table class="cmp"><tr><th>Setup</th><th>Wettedness</th><th>Heat removed W</th><th>Max removable W</th><th>Air W</th><th>Sweat max W</th><th>Air at skin m/s</th><th>°C</th></tr>${rows}</table><p class="hint">Lower wettedness means less sweat on your skin. “Max removable” is the most heat the setup could take off you if you sweated all over.</p>`);
-}
-
-function modal(html) { $('modalBody').innerHTML = html; $('modal').classList.add('on'); }
-function closeModal() { $('modal').classList.remove('on'); }
-let flashTimer;
-function flash(text) {
-  let el = document.getElementById('flash');
-  if (!el) { el = document.createElement('div'); el.id = 'flash'; el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2b40;border:1px solid #2c4d7a;padding:9px 16px;border-radius:8px;z-index:20;transition:opacity .3s'; document.body.appendChild(el); }
-  el.textContent = text; el.style.opacity = 1;
-  clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.style.opacity = 0; }, 3500);
-}
-
-function openTab(name) {
-  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === name);
-  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.id === 'tab-' + name);
-}
-function renderRunBtn() { $('btnRun').textContent = S.running ? 'Pause' : 'Play'; }
-
-function renderAll() {
-  $('roomName').value = S.scen.name;
-  $('quality').value = S.scen.sim.quality;
-  renderRoomForm(); renderPersonForm(); renderThingList(); renderInspector();
-  S.plan.set(S.scen);
-}
-
-function applySliceInputs() {
-  const v = S.view; if (!v) return; const R = S.scen.room;
-  v.opts.slices.y = $('chkSliceY').checked ? +$('sliceY').value * R.height : null;
-  v.opts.slices.x = $('chkSliceX').checked ? +$('sliceX').value * R.width : null;
-  v.opts.slices.z = $('chkSliceZ').checked ? +$('sliceZ').value * R.depth : null;
-  v.opts.particles = $('chkParticles').checked;
-}
-
-function measureDialog() {
-  if (S.measure) return;
-  const guess = S.scen.objects.filter(o => S.cat.types[o.type].category === 'fan' || S.cat.types[o.type].category === 'ac').map(o => `${o.name}${o.setting ? ' ' + o.setting : ''}`).join(' + ') || 'No fan';
-  modal(`<h2 style="margin-top:0">Measure &amp; save</h2>
-    <p class="hint">Starts the air from still, runs it for the time below and averages the end of the run, so different setups compare fairly.</p>
-    <div class="form" style="grid-template-columns:auto 1fr;max-width:440px">
-      <label>Name</label><input id="mLabel" type="text" value="${esc(guess)}" style="width:100%">
-      <label>Simulated time</label><select id="mSecs"><option value="20">20 s (quick)</option><option value="40" selected>40 s</option><option value="90">90 s</option><option value="180">3 min (slow natural convection)</option></select>
-    </div>
-    <p style="margin-top:14px"><button id="mGo" class="accent">Start</button></p>`);
-  $('mGo').onclick = () => { const secs = +$('mSecs').value; closeModal(); S.running = true; renderRunBtn(); startMeasure({ seconds: secs, label: $('mLabel').value.trim() || guess }); };
-}
-
-// ---------------------------------------------------------------- UI: static wiring
-function buildStaticUI() {
-  for (const b of $('tabs').children) b.onclick = () => openTab(b.dataset.tab);
-  const sel = $('addType');
-  const groups = {};
-  for (const [k, t] of Object.entries(S.cat.types)) (groups[t.category] ||= []).push([k, t]);
-  const names = { fan: 'Fans', ac: 'Air conditioning', opening: 'Windows and doors', heat: 'Heat', furniture: 'Furniture', person: 'People' };
-  for (const [g, list] of Object.entries(groups)) {
-    const og = document.createElement('optgroup'); og.label = names[g] || g;
-    for (const [k, t] of list) { const o = document.createElement('option'); o.value = k; o.textContent = t.label; og.appendChild(o); }
-    sel.appendChild(og);
-  }
-  $('btnAdd').onclick = () => addThing(sel.value);
-  $('roomName').onchange = (e) => { S.scen.name = e.target.value || 'My room'; changed('name'); };
-  $('quality').onchange = (e) => { S.scen.sim.quality = e.target.value; changed('quality'); };
-  $('btnRun').onclick = () => { S.running = !S.running; renderRunBtn(); };
-  $('btnRestart').onclick = () => { if (S.measure) cancelMeasure('restarted'); S.solver?.reset(); S.live = null; S.liveRoom = null; renderLive(); };
-  $('btnMeasure').onclick = measureDialog;
-  $('btnCompare').onclick = compare;
-  $('modalX').onclick = closeModal;
-  $('modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
-  for (const b of $('modeSeg').children) b.onclick = () => { for (const x of $('modeSeg').children) x.classList.toggle('on', x === b); S.view.opts.mode = b.dataset.mode; renderLegend(); };
-  for (const b of $('camSeg').children) b.onclick = () => S.view?.setView(b.dataset.cam);
-  $('btnSnap').onclick = async () => {
-    if (!S.view?.solver) return;
-    const blob = await S.view.capture();
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `AirflowLab ${S.scen.name} ${S.view.opts.mode}.png`.replace(/[^A-Za-z0-9 ._-]/g, ''); a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
-  for (const id of ['chkParticles', 'chkSliceY', 'chkSliceX', 'chkSliceZ', 'sliceY', 'sliceX', 'sliceZ']) $(id).oninput = applySliceInputs;
-  $('btnExport').onclick = async () => {
-    const r = await api('/api/export', { raw: true }); const blob = await r.blob();
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'AirflowLab for Claude.md'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
-  $('btnCopyJson').onclick = async () => { const t = JSON.stringify(S.scen, null, 1); $('jsonBox').value = t; try { await navigator.clipboard.writeText(t); flash('Room copied'); } catch { flash('Select the text and copy it'); } };
-  $('btnPasteJson').onclick = async () => {
-    let t = $('jsonBox').value.trim();
-    if (!t) { try { t = await navigator.clipboard.readText(); } catch { /* no permission */ } }
-    try { const s = JSON.parse(t.replace(/^```(json)?|```$/g, '')); S.scen = normalizeScenario(s, S.cat); renderAll(); changed('paste'); flash('Room loaded'); }
-    catch (e) { flash('That isn\'t valid room JSON: ' + e.message); }
-  };
-  $('btnClaudeInstall').onclick = async () => {
-    const box = $('claudeStatus'); box.className = 'status-box'; box.textContent = 'Adding…';
-    try {
-      const r = await api('/api/claude-desktop/install', { body: {} });
-      const ok = r.test?.ok;
-      box.className = 'status-box ' + (ok ? 'ok' : 'bad');
-      box.textContent = (ok ? `Added (${r.test.tools} tools). Quit Claude Desktop from its tray icon and open it again, then ask it to use AirflowLab.` : `Added to ${r.path}, but the self-test failed: ${r.test?.error}`);
-    } catch (e) { box.className = 'status-box bad'; box.textContent = e.message; }
-  };
-  api('/api/claude-desktop').then(st => { if (st.installed) { $('claudeStatus').className = 'status-box ok'; $('claudeStatus').textContent = 'AirflowLab is set up in Claude Desktop.'; } }).catch(() => {});
-  $('btnUpdate').onclick = async () => {
-    const box = $('updateStatus'); box.textContent = 'Checking…';
-    try {
-      const r = await api('/api/update/check');
-      if (r.error) { box.textContent = r.error; return; }
-      if (!r.available) { box.textContent = `You have the newest version (${r.current}).`; return; }
-      box.innerHTML = `Version ${esc(r.latest)} is out (you have ${esc(r.current)}). ${r.can_update ? '<button id="btnDoUpdate" class="primary">Update now</button>' : esc(r.reason)}`;
-      const b = $('btnDoUpdate');
-      if (b) b.onclick = async () => { box.textContent = 'Updating…'; try { await api('/api/update/apply', { body: {} }); box.textContent = 'Updated. AirflowLab is restarting and will open a new window; you can close this one.'; } catch (e) { box.textContent = e.message; } };
-    } catch (e) { box.textContent = e.message; }
-  };
+function buildChrome() {
+  fill($('#steps'), STEPS.map(([k, t], i) => h('button', { type: 'button', 'data-step': k, onclick: () => step(k) }, h('i', {}, String(i + 1)), h('span', {}, t))));
+  fill($('#unitsBox'), seg([['us', '°F', null, 'Feet, °F and mph'], ['metric', '°C', null, 'Meters, °C and m/s']], S.units, setUnits, { label: 'Units' }));
+  const tool = (id, pic, t, title, fn) => { const b = $('#' + id); b.type = 'button'; b.title = title; b.onclick = fn; fill(b, icon(pic, 18), h('span', {}, t)); };
+  tool('btnUndo', 'undo', 'Undo', 'Take back the last change (Ctrl+Z)', undo); tool('btnRedo', 'redo', 'Redo', 'Do it again (Ctrl+Y)', redo); tool('btnHelp', 'help', 'Help', 'How do I...?', () => openHelp(app));
+  renderViewBar();
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, select, textarea')) return;
-    if (e.code === 'Space') { e.preventDefault(); S.running = !S.running; renderRunBtn(); }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.sel !== '__you') removeSelected();
-    if (e.key === 'Escape') closeModal();
+    if (dialogOpen() || typing()) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (e.target.closest?.('button, input, select, textarea, a')) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.sel !== '__you') remove();
+    if (e.key === 'Escape' && S.sel) { S.sel = null; S.plan.select(null); renderRight(app); }
   });
-  // presets
-  api('/api/presets').then(list => {
-    const ul = $('presetList'); ul.innerHTML = '';
-    for (const p of list) {
-      const li = document.createElement('li'); li.innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.description)}</span>`;
-      li.onclick = () => { S.scen = normalizeScenario(p.scenario, S.cat); S.sel = null; renderAll(); changed('preset'); flash(`Loaded “${p.name}”`); };
-      ul.appendChild(li);
-    }
-  }).catch(report);
 }
 
-start().catch((e) => { report(e); showFatal(`<h2>AirflowLab couldn't start</h2><p>${esc(e.message)}</p>`); });
+// the bar over the 3D picture: what to show and from where
+function renderViewBar() {
+  const v = () => S.view, L = S.layers;
+  const hgt = h('label', { class: 'mini-range', title: 'How high the colored layer is' }, h('span', {}, 'Floor'), h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: L.y, 'aria-label': 'Height of the colored layer', oninput: (e) => { L.y = +e.target.value; applyLayers(); } }), h('span', {}, 'Ceiling'));
+  const layer = toggle('Colored layer', L.floor, (on) => { L.floor = on; applyLayers(); hgt.hidden = !on; });
+  hgt.hidden = !L.floor;
+  fill($('#viewBar'),
+    seg([['speed', 'Wind', 'air', 'Color the air by how fast it moves'], ['temp', 'Warmth', 'heat', 'Color the air by how warm it is']], 'speed', (m) => { if (v()) { v().opts.mode = m; renderLegend(); } }, { label: 'What the colors show' }),
+    toggle('Moving dots', true, (on) => { if (v()) v().opts.particles = on; }),
+    layer, hgt,
+    seg([['corner', 'Corner', null, 'Look from a corner'], ['top', 'Above', null, 'Look from above'], ['front', 'Front', null, 'Look from the front'], ['side', 'Side', null, 'Look from the side']], 'corner', (c) => v()?.setView(c), { label: 'Look from' }),
+    button('', snap, { pic: 'camera', title: 'Save this picture' }),
+    more('roomview', () => [
+      toggle('Layer across the room, left to right', L.front, (on) => { L.front = on; applyLayers(); }),
+      h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: L.z, 'aria-label': 'Where the left-to-right layer is', oninput: (e) => { L.z = +e.target.value; applyLayers(); } }),
+      toggle('Layer from back to front', L.side, (on) => { L.side = on; applyLayers(); }),
+      h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: L.x, 'aria-label': 'Where the back-to-front layer is', oninput: (e) => { L.x = +e.target.value; applyLayers(); } }),
+      h('p', { class: 'hint' }, 'Drag the picture to turn it, use the mouse wheel to go closer, drag with the right button to slide it.'),
+    ], 'More ways to look'));
+}
+function applyLayers() {
+  const v = S.view; if (!v) return; const R = S.scen.room, L = S.layers;
+  v.opts.slices.y = L.floor ? L.y * R.height : null;
+  v.opts.slices.x = L.side ? L.x * R.width : null;
+  v.opts.slices.z = L.front ? L.z * R.depth : null;
+}
+async function snap() {
+  if (!S.view?.solver) return;
+  const blob = await S.view.capture();
+  const a = h('a', { href: URL.createObjectURL(blob), download: `AirflowLab ${S.scen.name} ${S.view.opts.mode === 'temp' ? 'warmth' : 'wind'}.png`.replace(/[^A-Za-z0-9 ._-]/g, '') }); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Saved the picture to your Downloads folder.');
+}
+// the color key in the corner of the picture
+function renderLegend() {
+  const o = S.view?.opts; if (!o) return; const speed = o.mode !== 'temp', u = S.units;
+  const grad = speed ? 'linear-gradient(90deg,#30123b,#4662d7,#36a9e1,#1be5b5,#74fe5d,#c9ef34,#fbb938,#f56918,#c92903,#7a0403)' : 'linear-gradient(90deg,#3b4cc0,#dddddd,#b40426)';
+  fill($('#legend'), h('b', {}, speed ? 'How fast the air moves' : 'How warm the air is'), h('div', { class: 'bar', style: `background:${grad}` }),
+    h('div', { class: 'ticks' }, h('span', {}, speed ? 'still' : tempText(o.tMin, u)), h('span', {}, speed ? speedText(o.speedMax, u) : tempText(o.tMax, u))));
+}
+function togglePause() { if (S.measure) return; S.running = !S.running; renderRunLine(); }
+function startOver() { if (S.measure && !S.measure.job) cancelMeasure('started over'); S.solver?.reset(); S.live = null; S.liveRoom = null; renderLive(); }
+
+// the line under the picture: pause, start over, how far the air is, and the one next step (yellow)
+function renderRunLine() {
+  const m = S.measure, box = $('#runLine'); if (!box) return;
+  const next = nextStep();
+  fill(box,
+    m ? button(m.job ? "Stop Claude's test" : S.spot ? 'Stop trying spots' : 'Stop the test', () => (S.spot ? stopSpots(app, 'stopped') : cancelMeasure('cancelled in the app')), { pic: 'stop' })
+      : button(S.running ? 'Pause' : 'Play', togglePause, { pic: S.running ? 'pause' : 'play', title: 'Pause or play the air (Space)' }),
+    m ? null : button('Start over', startOver, { pic: 'redo', title: 'Start the air from still again' }),
+    h('span', { class: 'run-text', id: 'runText' }),
+    next ? button(next[0], next[1], { look: 'go', pic: 'next', id: 'btnNext' }) : null);
+  renderStats(true);
+}
+function nextStep() {
+  if (S.measure) return null;
+  if (S.step === 'room') return known('setup') || S.scen.objects.length ? ['See how it feels', () => step('feel')] : ['Set up my bedroom', () => setupBedroom(app)];
+  if (S.step === 'feel') return ['Find the best spot for a fan', () => step('spot')];
+  return null;  // the best-spot page has its own yellow button
+}
+let statsAt = 0;
+function renderStats(now = false) {
+  const sv = S.solver, el = $('#runText'); if (!sv || !el) return;
+  if (!now && performance.now() - statsAt < 250) return; statsAt = performance.now();
+  const m = S.measure, t = sv.time;
+  el.textContent = m ? `${m.job ? 'Claude asked for a test' : S.spot ? S.spot.say : 'Testing'}: ${Math.min(m.seconds, Math.floor(t))} of ${m.seconds} seconds of air${S.rate > 0.05 ? `, about ${Math.max(1, Math.round((m.seconds - t) / S.rate))} s to go` : ''}`
+    : `${Math.floor(t)} seconds of air so far${S.running ? (S.rate > 0.01 ? (S.rate >= 0.95 ? `, ${S.rate.toFixed(1)}× as fast as real life` : `, ${Math.round(1 / Math.max(S.rate, 0.01))} s of waiting for each second of air`) : '') : ', paused'}`;
+  if (S.step === 'feel' && S.live && t < READY_AT + 1) fillAnswer(app);
+}
+function renderLive() { if (S.step === 'feel') fillAnswer(app); if (S.spot) renderLeft(app, { live: true }); }
+
+// ---------------------------------------------------------------- everything the panels may use
+const app = {
+  S, api, api2, report, clone, undo, redo, step, changed, renamed, setRoom, select, remove, add, known, saw, saveSettings, renderPanels, renderAll, renderRunLine, renderLegend, rebuild,
+  startMeasure, cancelMeasure, refreshSaved, units: () => S.units, len: (m) => lenText(m, S.units), temp: (c, d = 0) => tempText(c, S.units, d), speed: (v) => speedText(v, S.units),
+  get view() { return S.view; }, setUnits, startOver, togglePause,
+};
+window.room = app;
 window.__airflow = S; // for tests
-void KIND;
+
+start().catch((e) => { report(e); showFatal([h('h2', {}, "My room couldn't start"), h('p', {}, e.message), button('Try again', () => location.reload(), { look: 'go' })]); });

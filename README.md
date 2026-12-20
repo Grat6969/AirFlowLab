@@ -18,10 +18,17 @@ run the installer and start AirflowLab from the Start menu. Nothing else to inst
   Under 0.2 feels dry, 0.35 and up feels sweaty, and 1.0 means the room can't take your heat away at all.
   It also shows the heat budget: what you make, what leaves by air, walls, breath and sweat, and the most
   the setup could take.
-- **Measure & save, then compare**: every setup runs from still air for the same time, so results are fair.
+- **Three steps**: 1 Your room, 2 How it feels, 3 Best spot for a fan. The yellow button is always the next step.
+  **Set up my bedroom** asks five questions (size, bed, what you have, how warm, how you sleep) and builds the room.
+- **How it feels, in plain words**: dry or sweaty, and whether you feel the fan on your head, body, arms and legs
+  (still air, barely, light breeze, clear breeze, strong wind). The numbers are one click away.
+- **Best spot for a fan**: the app tries your fan in up to seven spots around you, runs a full simulation for each
+  and ranks them. Nothing moves until you press Put it there.
+- **Test and save, then compare**: every setup runs from still air for the same time, so results are fair.
   Tick a few and press Compare to see the driest first.
-- **Floor plan editor**: drag things around, drag the dot to turn them. Everything also has exact number fields.
-- **Views**: air speed or temperature, on movable slices through the room, with particles that follow the flow.
+- **Floor plan**: drag things around, drag the white dot to turn them. Every setting also has an exact number.
+  Feet, inches, °F and mph by default; the °F/°C switch at the top changes both pages. Undo and Redo for everything.
+- **Views**: wind or warmth colors on a layer you move from floor to ceiling, and moving dots that follow the air.
   Save any view as a picture.
 
 ## Clip Studio: videos for TikTok, Reels and Shorts
@@ -29,15 +36,23 @@ run the installer and start AirflowLab from the Start menu. Nothing else to inst
 Press **Clip Studio** at the top. It makes short comparison videos out of the same kind of simulation: is the AC still
 any use with a cow in the living room, how much breeze does a shark block, which furniture is the most aerodynamic.
 
-1. **Ideas**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
-2. **Things**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
+Three steps: **1 Pick an idea**, **2 Make it yours**, **3 Make the video**. The yellow button is always the next step,
+the last clip reopens by itself, and Undo is always at the top.
+
+1. **Pick**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
+2. **Make it yours**: words, the place, what is compared, the air, the number, letters and colors, camera, captions and
+   arrows, sound, length. Click the title or the number right in the picture to change it. **Add something**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
    plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans). Drag anything right in the picture: things, people,
    windows, doors and the point where the air is measured. The yellow dot turns, the arrow lifts. **Live air** shows what it does while you move it.
 3. **Compare** up to four versions side by side. Change one thing per side.
 4. **Show** the air of the whole room (colored haze and up to 50,000 particles) or one sheet cut through it.
-5. **Draft preview**, then **Double-check the numbers**: it works them out twice, rough and fine, and says whether the result holds.
+5. **Quick look**, then **Check the numbers** (step 3): it works them out twice, rough and fine, and says whether the result holds.
+   **Your look**: colors and finishes for every thing, clothes, hair and hats for people, 21 floors, wall colors and patterns,
+   15 air palettes or your own, particle size, trail length and shape, camera moves (orbit, push in, rise...), 11 themes,
+   9 fonts, title and label colors and sizes, your @name or logo, intro and end cards, arrows, emoji and captions on things,
+   and sound effects. **My style** saves a look once and puts it on every new clip.
 6. **Make the video**: 1080 x 1920 (or 4:5, square, 16:9), 30 or 60 fps, H.264, with the title, timer, color scale, numbers and
-   result on it. Everything important stays clear of the buttons the apps draw on top. Queue several and walk away.
+   result on it. Everything important stays clear of the buttons the apps draw on top. Put several on a list and walk away.
 7. **Post**: a caption with hashtags, a first comment that lists the setup and what was left out, the upload pages, or a QR code
    to get the video on your phone. **Part 2** starts the follow-up.
 
@@ -84,7 +99,7 @@ ceiling fan and a pedestal fan oscillating, and tell me which keeps me driest."*
 moose blocking a ceiling fan."*
 
 No Claude Desktop? **Save "Ask Claude" file** writes your room and recent results into one Markdown file
-to drop into any Claude chat. Claude can send back an edited room as JSON; paste it on the Claude tab.
+to drop into any Claude chat. Claude can send back an edited room as text; paste it under Help > Let Claude do it.
 
 ## How the simulation works
 
@@ -119,7 +134,8 @@ Needs Windows 10 or 11 and a graphics card with WebGPU support in Edge (any rece
 with a current driver). If the window says WebGPU isn't available, update Edge and your graphics driver;
 `edge://gpu` shows whether WebGPU is on.
 
-Rooms and results are saved in `%APPDATA%\AirflowLab`. Updates: **About > Check for updates**.
+Rooms and results are saved in `%APPDATA%\AirflowLab`. Updates: AirflowLab looks once a day and shows a bar at the top
+when a new version is ready (**Update now** installs it and reloads the window). The version is under the name, top left.
 
 ## For developers
 
