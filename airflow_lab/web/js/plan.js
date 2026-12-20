@@ -2,6 +2,9 @@
 // small dot to turn them. Back wall (z = 0) at the top.
 
 import { dirFrom, fanSpeed, wallYaw } from './scenario.js';
+import { lenText } from './units.js';
+
+const KIND_NAME = { bed: 'Bed', desk: 'Desk', dresser: 'Dresser', couch: 'Couch', wardrobe: 'Wardrobe', nightstand: 'Nightstand', other: 'Furniture' };
 
 const COL = {
   fan: '#4f86f0', ac: '#3cc8e6', opening: '#5ac878', heat: '#f08a3c', furniture: '#7d8aa8', person: '#e8b89c',
@@ -76,15 +79,17 @@ export class Plan {
     // floor and grid
     ctx.fillStyle = '#171c25'; ctx.fillRect(g.px(0), g.py(0), R.width * g.sc, R.depth * g.sc);
     ctx.strokeStyle = 'rgba(140,155,180,0.12)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let x = 0.5; x < R.width; x += 0.5) { ctx.moveTo(g.px(x), g.py(0)); ctx.lineTo(g.px(x), g.py(R.depth)); }
-    for (let z = 0.5; z < R.depth; z += 0.5) { ctx.moveTo(g.px(0), g.py(z)); ctx.lineTo(g.px(R.width), g.py(z)); }
+    const us = this.units !== 'metric', step = us ? 0.3048 : 0.5;  // a line every foot, or every half meter
+    for (let x = step; x < R.width - 0.01; x += step) { ctx.moveTo(g.px(x), g.py(0)); ctx.lineTo(g.px(x), g.py(R.depth)); }
+    for (let z = step; z < R.depth - 0.01; z += step) { ctx.moveTo(g.px(0), g.py(z)); ctx.lineTo(g.px(R.width), g.py(z)); }
     ctx.stroke();
     ctx.strokeStyle = '#8a96aa'; ctx.lineWidth = 3; ctx.strokeRect(g.px(0), g.py(0), R.width * g.sc, R.depth * g.sc);
-    ctx.fillStyle = '#6f7b8f'; ctx.font = '10px Segoe UI, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('back wall', g.S / 2, g.py(0) - 7);
-    ctx.fillText(`front wall · ${R.width.toFixed(1)} × ${R.depth.toFixed(1)} m`, g.S / 2, g.py(R.depth) + 14);
-    ctx.save(); ctx.translate(g.px(0) - 8, g.S / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('left', 0, 0); ctx.restore();
-    ctx.save(); ctx.translate(g.px(R.width) + 12, g.S / 2); ctx.rotate(Math.PI / 2); ctx.fillText('right', 0, 0); ctx.restore();
+    ctx.fillStyle = '#8b97ab'; ctx.font = '11px Segoe UI, sans-serif'; ctx.textAlign = 'center';
+    const u = us ? 'us' : 'metric';
+    ctx.fillText('Back wall', g.S / 2, g.py(0) - 7);
+    ctx.fillText(`Front wall. Room ${lenText(R.width, u)} by ${lenText(R.depth, u)}`, g.S / 2, g.py(R.depth) + 15);
+    ctx.save(); ctx.translate(g.px(0) - 8, g.S / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Left wall', 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(g.px(R.width) + 12, g.S / 2); ctx.rotate(Math.PI / 2); ctx.fillText('Right wall', 0, 0); ctx.restore();
 
     const items = this.items();
     // draw furniture first, then the rest, people last
@@ -137,14 +142,14 @@ export class Plan {
         }
       }
       const o = it.o;
-      const text = o.type === 'box' ? o.kind : o.type === 'heat_source' ? `${o.name} ${Math.round(o.power)} W` : shortName(o);
+      const text = o.type === 'box' ? (o.name && o.name !== 'Furniture' ? o.name : KIND_NAME[o.kind] || 'Furniture') : o.type === 'heat_source' ? `${o.name} ${Math.round(o.power)} W` : shortName(o);
       label(ctx, g, it.c, text, true);
     }
     if (sel && this.rotatable(it)) {
       const h = this.handlePos(it);
       ctx.setLineDash([]); ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(g.px(it.c[0]), g.py(it.c[1])); ctx.lineTo(g.px(h[0]), g.py(h[1])); ctx.stroke();
-      ctx.beginPath(); ctx.arc(g.px(h[0]), g.py(h[1]), 6, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(g.px(h[0]), g.py(h[1]), 7, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
     }
     ctx.restore();
   }
@@ -205,7 +210,7 @@ export class Plan {
   pos(e) { const r = this.cv.getBoundingClientRect(), g = this.geom(); return [g.wx(e.clientX - r.left), g.wz(e.clientY - r.top)]; }
 
   down(e) {
-    if (!this.scen) return;
+    if (!this.scen || this.locked) return;
     const [wx, wz] = this.pos(e);
     const h = this.hit(wx, wz);
     if (!h) { this.sel = null; this.onSelect(null); this.draw(); return; }
@@ -277,9 +282,9 @@ function arrow(ctx, g, a, b, color) {
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
 function label(ctx, g, p, text, center = false) {
-  ctx.save(); ctx.setLineDash([]); ctx.font = '10px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.setLineDash([]); ctx.font = '11px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(10,12,16,0.65)'; const w = ctx.measureText(text).width + 6;
-  ctx.fillRect(g.px(p[0]) - w / 2, g.py(p[1]) - 7, w, 14);
+  ctx.fillRect(g.px(p[0]) - w / 2, g.py(p[1]) - 8, w, 16);
   ctx.fillStyle = '#dfe5ee'; ctx.fillText(text, g.px(p[0]), g.py(p[1]) + (center ? 0 : 0)); ctx.restore();
 }
 function shortName(o) { return o.name || o.type; }
