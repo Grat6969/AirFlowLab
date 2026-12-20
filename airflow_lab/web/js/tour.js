@@ -1,0 +1,15 @@
+// A short walk around the window: the rest goes dark, one part is lit, a card says what it is
+// for. Can be left at any moment (Esc, or a click on the dark), and started again from Help.
+
+import { h, button, fill } from './ui.js';
+
+// stops: [{ el: selector or function, title, text, before: function }]. A stop whose part isn't there is skipped. Resolves true when it was seen to the end.
+export function tour(stops, { last = 'Got it' } = {}) {
+  return new Promise((done) => {
+    const veil = h('div', { class: 'veil' }), spot = h('div', { class: 'spot' }), card = h('div', { class: 'coach', role: 'dialog', 'aria-label': 'Tour', tabIndex: -1 }); let i = -1, dir = 1; document.body.append(veil, spot, card);
+    const find = (s) => (typeof s.el === 'function' ? s.el() : document.querySelector(s.el)), rectOf = (e) => e?.getBoundingClientRect?.() || (e && e.width ? e : null), end = (all) => { for (const e of [veil, spot, card]) e.remove(); removeEventListener('keydown', keys, true); removeEventListener('resize', place); done(all); };
+    const place = () => { const s = stops[i], r = rectOf(find(s)); if (!r) return; const p = 6, x = Math.max(4, r.left - p), y = Math.max(4, r.top - p), w = Math.min(innerWidth - x - 4, r.width + 2 * p), hh = Math.min(innerHeight - y - 4, r.height + 2 * p); Object.assign(spot.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${hh}px` }); const W = card.offsetWidth, H = card.offsetHeight, fits = [[x + w + 16, y], [x - W - 16, y], [x + w / 2 - W / 2, y + hh + 16], [x + w / 2 - W / 2, y - H - 16]].find(([a, b], k) => (k < 2 ? a >= 8 && a + W <= innerWidth - 8 : b >= 8 && b + H <= innerHeight - 8)) || [x + w / 2 - W / 2, y + hh / 2 - H / 2]; card.style.left = `${Math.max(10, Math.min(innerWidth - W - 10, fits[0]))}px`; card.style.top = `${Math.max(10, Math.min(innerHeight - H - 10, fits[1]))}px`; };
+    const go = (d) => { dir = d; i += d; while (i >= 0 && i < stops.length) { stops[i].before?.(); const r = rectOf(find(stops[i])); if (r && r.width > 4 && r.height > 4) break; i += dir; } if (i >= stops.length) { end(true); return; } if (i < 0) { i = -1; go(1); return; } const s = stops[i]; fill(card, h('h2', {}, s.title), h('p', {}, s.text), h('div', { class: 'btns' }, h('small', {}, `${i + 1} of ${stops.length}`), i ? button('Back', () => go(-1), { look: 'line' }) : button('Skip', () => end(false), { look: 'line' }), button(i === stops.length - 1 ? last : 'Next', () => go(1), { look: 'go' }))); place(); requestAnimationFrame(place); card.querySelector('.go').focus({ preventScroll: true }); };
+    const keys = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(false); } else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') return; else return; e.stopImmediatePropagation(); }; addEventListener('keydown', keys, true); addEventListener('resize', place); veil.onclick = () => end(false); go(1);
+  });
+}

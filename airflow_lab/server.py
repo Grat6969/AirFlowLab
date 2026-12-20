@@ -194,6 +194,7 @@ class Server:
                 raise HttpError(400, "bad Content-Length") from None
 
         r("GET", "/api/studio/state")(lambda req, m, q, body: studio.state())
+        r("GET", "/api/studio/settings")(lambda req, m, q, body: studio.settings())
         r("POST", "/api/studio/settings")(lambda req, m, q, body: studio.save_settings(body))
         r("POST", "/api/studio/clip")(lambda req, m, q, body: studio.save_clip(body))
         r("GET", r"/api/studio/clip/([A-Za-z0-9_-]+)")(lambda req, m, q, body: studio.clip(m.group(1)))
@@ -202,6 +203,12 @@ class Server:
         def delete_clip(req, m, q, body):
             studio.delete_clip(str((body or {}).get("id") or ""))
             return {"ok": True}
+
+        @r("POST", "/api/studio/logo", raw=True)
+        def new_logo(req, m, q, body):
+            return studio.save_logo(req.rfile, size(req))
+
+        r("GET", "/api/studio/logo")(lambda req, m, q, body: Raw(studio.logo(), "image/png", {"Cache-Control": "no-store"}))
 
         @r("POST", "/api/studio/model", raw=True)
         def new_model(req, m, q, body):

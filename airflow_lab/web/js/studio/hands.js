@@ -4,7 +4,9 @@
 //
 // Things are named by their id. The rest: '@point', '@open:0' (first window or door), '@sheet'.
 
-const UNSEEN = new Set(['zone', 'ghost', 'crack']), YELLOW = '#ffcf3f', NEAR = 13;
+import { blows } from './placing.js';
+
+const UNSEEN = new Set(['zone', 'ghost', 'crack']), YELLOW = '#ffcf3f', NEAR = 16;
 const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a, b, k) => a.map((v, i) => v + k * b[i]), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mid = (b) => b.lo.map((v, a) => (v + b.hi[a]) / 2);
 export const openingOf = (sel) => (sel?.startsWith?.('@open:') ? +sel.slice(6) : -1);
 
@@ -32,15 +34,15 @@ export function onWall(o, wall, p, size, snap) {
 }
 
 export class Hands {
-  // on: { select(sel, side), change(sel, patch, side, done), cancel(sel), orbit(dx, dy, done), zoom(f) }
+  // on: { select(sel, side), change(sel, patch, side, done, free), cancel(sel), orbit(dx, dy, done), zoom(f), area(page) }
   constructor(view, over, on) {
-    this.view = view; this.over = over; this.on = on; this.D = null; this.sel = null; this.side = 0; this.hot = null; this.drag = null; this.off = false;
+    this.view = view; this.over = over; this.on = on; this.D = null; this.sel = null; this.side = 0; this.hot = null; this.spot = null; this.drag = null; this.off = false;
     let next = null; const later = (e) => { const first = !next; next = e; if (first) requestAnimationFrame(() => { const q = next; next = null; if (q && this.D) this.moved(q); }); };
     view.addEventListener('pointerdown', (e) => { if (this.off || !this.D || e.button > 2) return; if (this.drag?.sticky) { next = null; this.moved(e); this.finish(); e.preventDefault(); return; } view.setPointerCapture(e.pointerId); this.down(e); });
     view.addEventListener('pointermove', (e) => { if (!this.off && this.D) later(e); });
     view.addEventListener('pointerup', (e) => { if (this.drag && !this.drag.sticky) { next = null; this.moved(e); this.finish(); } });
     view.addEventListener('pointercancel', () => { if (this.drag && !this.drag.sticky) { const d = this.drag; this.drag = null; if (d.sel) this.on.cancel(d.sel); } });
-    view.addEventListener('pointerleave', () => { if (!this.drag && this.hot) { this.hot = null; this.draw(); } });
+    view.addEventListener('pointerleave', () => { if (!this.drag && (this.hot || this.spot)) { this.hot = this.spot = null; this.draw(); } });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
     view.addEventListener('wheel', (e) => { if (this.off || !this.D) return; e.preventDefault(); this.on.zoom(e.deltaY > 0 ? 0.93 : 1.07); }, { passive: false });
   }
@@ -53,6 +55,14 @@ export class Hands {
   px(i, p) { const { cam, x, y, w, h, pw, ph } = this.D.sides[i].eye, q = cam.project(p); return [x + q[0] / pw * w, y + q[1] / ph * h]; }
   hidden(i, wall) { const [a, s] = WALLS[wall]; return (s ? 1 : -1) * this.D.sides[i].eye.cam.dir[a] >= 0.08; } // walls between us and the room are not drawn
   thing(i, id = this.sel) { return this.D.sides[i]?.b.set.placed.find(q => q.t.id === id) || null; }
+
+  // ---------- the words, the clock, the numbers: a click opens the page where they are changed ----------
+  areas() {
+    const D = this.D, L = D.L, s = D.scene, out = [], put = (page, tag, x, y, w, h) => out.push({ page, tag, x, y, w, h }); if (!L || !s) return out; if (L.title.h) put('words', 'Change the words', L.title.x, L.title.y, L.title.w, L.title.h); const R = L.row, cut = 0.34 * R.w;
+    if (R.h && !D.format?.w) { if (s.style?.clock !== false) put('time', 'Length and speed', R.x, R.y, cut, R.h); if (s.style?.scale !== false) put('air', 'Change the colors', R.x + cut + 10, R.y, R.w - cut - 10, R.h); } if (!D.format?.w) put('style', 'Your name and the small print', L.foot.x, L.foot.y - 4, L.foot.w, L.foot.h + 8);
+    L.panels.forEach((p) => { if (!p.head) return; const num = s.measure.what !== 'none', c = num ? 0.5 * p.w : p.w; if (s.sides.length > 1) put('compare', 'Rename or change the versions', p.x, p.y, c, p.head); else put('measure', 'What is measured', p.x, p.y, c, p.head); if (num) put('measure', 'What the number means', p.x + c, p.y, p.w - c, p.head); }); return out;
+  }
+  areaAt(X, Y) { return this.areas().find(a => X >= a.x && X <= a.x + a.w && Y >= a.y && Y <= a.y + a.h) || null; }
 
   // ---------- what can be grabbed ----------
   // the dots and arrows of what is selected: [{ kind, p: place in the room, at: place in the picture }]
@@ -72,13 +82,13 @@ export class Hands {
     if (s.onSlice && this.D.scene.show.look === 'sheet' && near(this.sheetGrip(i))) return { sel: '@sheet', p: this.sheetGrip(i) };
     let best = null; for (const q of b.set.placed) { const c = rayBox(r, q.box.lo, q.box.hi); if (!c || (best && c.t0 > best.t)) continue; const t = q.mesh.idx.length > 1.5e6 ? c.t0 : rayMesh(r, q.mesh); if (t !== null && (!best || t < best.t)) best = { sel: q.t.id, t, p: add(r.o, r.d, t) }; }
     b.holes.forEach((h, j) => { if (this.hidden(i, h.o.wall)) return; const a = h.a, p = onPlane(r, a, (h.box.lo[a] + h.box.hi[a]) / 2); if (!p || [0, 1, 2].some(c => c !== a && (p[c] < h.box.lo[c] || p[c] > h.box.hi[c]))) return; const t = dot(sub(p, r.o), r.d); if (!best || t < best.t) best = { sel: '@open:' + j, t, p }; });
-    if (!best) for (const q of b.set.placed) { const c = rayBox(r, q.box.lo.map(v => v - 0.02), q.box.hi.map(v => v + 0.02)); if (c && near(mid(q.box), 18)) { best = { sel: q.t.id, t: c.t0, p: mid(q.box) }; break; } } // thin things are easy to miss
+    if (!best) for (const q of b.set.placed) { const c = rayBox(r, q.box.lo.map(v => v - 0.02), q.box.hi.map(v => v + 0.02)); if (c && near(mid(q.box), 20)) { best = { sel: q.t.id, t: c.t0, p: mid(q.box) }; break; } } // thin things are easy to miss
     return best;
   }
 
   // ---------- pressing, moving, letting go ----------
   down(e) {
-    const [X, Y, k] = this.at(e), i = this.sideAt(X, Y); this.scale = k; if (i < 0) return; const g = this.sel ? this.grips(i).find(q => Math.hypot(q.at[0] - X, q.at[1] - Y) * k < NEAR) : null;
+    const [X, Y, k] = this.at(e), i = this.sideAt(X, Y); this.scale = k; if (i < 0) { const a = e.button === 0 && this.areaAt(X, Y); if (a) { this.spot = null; this.on.area?.(a.page); } return; } const g = this.sel ? this.grips(i).find(q => Math.hypot(q.at[0] - X, q.at[1] - Y) * k < NEAR) : null;
     if (g) { this.side = i; this.start(g.kind, this.sel, i, this.ray(i, X, Y), g.p, { ...g, X, Y }); return; }
     const u = e.button === 0 ? this.under(i, X, Y, k) : null; if (u) { this.side = i; this.sel = u.sel === '@sheet' ? this.sel : u.sel; if (u.sel !== '@sheet') this.on.select(u.sel, i); this.start(u.sel === '@sheet' ? 'sheet' : u.sel === '@point' ? 'point' : openingOf(u.sel) >= 0 ? 'open' : 'move', u.sel, i, this.ray(i, X, Y), u.p, { X, Y }); return; }
     if (this.sel) { this.sel = null; this.on.select(null, i); } this.drag = { kind: 'orbit', x: e.clientX, y: e.clientY }; this.view.style.cursor = 'grabbing';
@@ -91,11 +101,11 @@ export class Hands {
   // Something hangs on the mouse until the next click.
   carry(sel) { this.drag = { kind: openingOf(sel) >= 0 ? 'open' : sel === '@point' ? 'point' : 'move', sel, sticky: true, fresh: true }; this.sel = sel; this.view.style.cursor = 'crosshair'; }
   letGo() { this.drag = null; this.view.style.cursor = ''; }
-  finish() { const d = this.drag; this.letGo(); if (d.kind === 'orbit') this.on.orbit(0, 0, true); else if (d.patch) this.on.change(d.sel, d.patch, d.i, true); else if (d.sticky) this.on.change(d.sel, {}, 0, true); this.draw(); }
+  finish() { const d = this.drag; this.letGo(); if (d.kind === 'orbit') this.on.orbit(0, 0, true); else if (d.patch) this.on.change(d.sel, d.patch, d.i, true, d.free); else if (d.sticky) this.on.change(d.sel, {}, 0, true); this.draw(); }
   moved(e) {
     const [X, Y, k] = this.at(e); this.scale = k; const d = this.drag; if (!d) { this.hover(X, Y, k); return; } if (d.kind === 'orbit') { this.on.orbit(e.clientX - d.x, e.clientY - d.y, false); return; }
     let i = d.i; if (d.sticky) { i = this.sideAt(X, Y); if (i < 0) return; if (d.i !== i || d.fresh) { const b = this.D.sides[i].b; if (d.kind === 'move' ? !this.thing(i, d.sel) : d.kind === 'open' ? !b.holes[openingOf(d.sel)] : !b.mark) return; this.start(d.kind, d.sel, i, this.ray(i, X, Y), null); Object.assign(this.drag, { sticky: true }); } }
-    const r = this.ray(i, X, Y), patch = this.patchFor(this.drag, r, e.altKey, e.shiftKey); if (!patch) return; if (!this.drag.sticky && !this.drag.moved && Math.hypot(X - this.drag.X, Y - this.drag.Y) * k < 4) return; this.drag.moved = true; this.drag.patch = patch; this.on.change(this.drag.sel, patch, i, false);
+    const r = this.ray(i, X, Y), patch = this.patchFor(this.drag, r, e.altKey, e.shiftKey); if (!patch) return; if (!this.drag.sticky && !this.drag.moved && Math.hypot(X - this.drag.X, Y - this.drag.Y) * k < 4) return; this.drag.moved = true; this.drag.patch = patch; this.drag.free = e.altKey; this.on.change(this.drag.sel, patch, i, false, e.altKey);
   }
   patchFor(d, r, free, tall) {
     const snap = (v) => (free ? +v.toFixed(3) : +(Math.round(v / 0.05) * 0.05).toFixed(3)), S = d.box.size, off = d.box.off, i = d.i, s = this.D.sides[i], dir = s.eye.cam.dir, level = Math.abs(dir[1]) < 0.12, inRoom = (v, a) => (S ? clamp(v, 0, S[a]) : v);
@@ -128,14 +138,15 @@ export class Hands {
     const t = dot(sub(c, r.o), n) / dot(r.d, n); if (!(t > 0)) return null; const p = add(r.o, r.d, t), h = rayBox(r, R.lo, R.hi); return h && (p[1] < R.lo[1] || p.some((v, a) => v > R.hi[a] || v < R.lo[a])) ? add(r.o, r.d, clamp(t, h.t0, h.t1)) : p;
   }
   hover(X, Y, k) {
-    const i = this.sideAt(X, Y), g = i >= 0 && this.sel ? this.grips(i).find(q => Math.hypot(q.at[0] - X, q.at[1] - Y) * k < NEAR) : null, u = i < 0 || g ? null : this.under(i, X, Y, k), was = this.hot?.sel; this.hot = u ? { sel: u.sel, i } : null;
-    this.view.style.cursor = g ? { turn: 'grab', lift: 'ns-resize', size: 'nwse-resize', point: 'move' }[g.kind] : u ? 'move' : i >= 0 && this.D.scene.show.look !== 'flat' ? 'grab' : 'default'; if (was !== this.hot?.sel) this.draw();
+    const i = this.sideAt(X, Y), g = i >= 0 && this.sel ? this.grips(i).find(q => Math.hypot(q.at[0] - X, q.at[1] - Y) * k < NEAR) : null, u = i < 0 || g ? null : this.under(i, X, Y, k), was = this.hot?.sel, area = i < 0 ? this.areaAt(X, Y) : null, old = this.spot; this.spot = area; this.hot = u ? { sel: u.sel, i } : null;
+    this.view.style.cursor = g ? { turn: 'grab', lift: 'ns-resize', size: 'nwse-resize', point: 'move' }[g.kind] : u ? 'move' : area ? 'pointer' : i >= 0 && this.D.scene.show.look !== 'flat' ? 'grab' : 'default'; if (was !== this.hot?.sel || old?.tag !== area?.tag || old?.y !== area?.y) this.draw();
   }
 
   // ---------- drawing the handles, on a canvas of their own so they never end up in a video ----------
   draw() {
     const { over, view } = this, dpr = window.devicePixelRatio || 1, r = view.getBoundingClientRect(), o = over.parentElement.getBoundingClientRect(), c = over.getContext('2d'); if (!r.width || !this.D || this.off) { c.clearRect(0, 0, over.width, over.height); return; }
     over.style.left = `${r.left - o.left}px`; over.style.top = `${r.top - o.top}px`; over.style.width = `${r.width}px`; over.style.height = `${r.height}px`; const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (over.width !== W) over.width = W; if (over.height !== H) over.height = H; const L = this.D.L; if (!L) return; const k = this.scale = r.width / L.W; c.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); c.clearRect(0, 0, L.W, L.H);
+    if (this.spot) { const a = this.spot, r = 10 / k; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1.6 / k; c.setLineDash([6 / k, 4 / k]); c.beginPath(); c.roundRect(a.x - 4 / k, a.y - 2 / k, a.w + 8 / k, a.h + 4 / k, r); c.stroke(); c.setLineDash([]); this.label(c, a.x + a.w / 2, a.y < 40 / k ? a.y + a.h + 30 / k : a.y - 4 / k, a.tag, k); }
     this.D.sides.forEach((s, i) => {
       const q = s.eye; if (!q || !s.b.set) return; c.save(); c.beginPath(); c.rect(q.x, q.y, q.w, q.h); c.clip(); const line = (pts, color, w = 1.6, dash = []) => { c.strokeStyle = color; c.lineWidth = w / k; c.setLineDash(dash.map(v => v / k)); c.beginPath(); pts.forEach((p, j) => { const v = this.px(i, p); if (j) c.lineTo(v[0], v[1]); else c.moveTo(v[0], v[1]); }); c.stroke(); c.setLineDash([]); };
       if (s.onSlice && this.D.scene.show.look === 'sheet') { const g = this.px(i, this.sheetGrip(i)); c.fillStyle = '#ff7a5a'; c.strokeStyle = '#1a0f0b'; c.lineWidth = 1.5 / k; c.beginPath(); c.arc(g[0], g[1], 6.5 / k, 0, 7); c.fill(); c.stroke(); }
@@ -144,10 +155,12 @@ export class Hands {
         else if (h && !this.hidden(i, h.o.wall)) { const g = this.corners(s.b, h).map(z => z.p); line([...g, g[0]], color, w + 0.6); if (sel !== this.sel) this.tag(c, i, g[2], h.o.kind, k); } else if (sel === '@point' && s.b.mark && sel !== this.sel) this.tag(c, i, s.b.mark, 'measuring point', k);
       }
       if (this.sel === '@point' && s.b.mark) { const m = s.b.mark, y0 = s.b.roomBox.lo[1], foot = [m[0], y0, m[2]], e = 0.035 * Math.max(...this.D.fit[i].hi.map((v, a) => v - this.D.fit[i].lo[a])); line([m, foot], YELLOW, 1.6, [5, 4]); line([[m[0] - e, y0, m[2]], [m[0] + e, y0, m[2]]], YELLOW, 2); line([[m[0], y0, m[2] - e], [m[0], y0, m[2] + e]], YELLOW, 2); }
+      { const t = this.thing(i), b = t && blows(t.t); if (b) { const m = t.m, p = b.push, d = [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[4] * p[0] + m[5] * p[1] + m[6] * p[2], m[8] * p[0] + m[9] * p[1] + m[10] * p[2]], l = Math.hypot(...d) || 1, e = d.map(v => v / l), o = mid(t.box), from = b.high ? [m[3], m[7] + b.high * t.t.size, m[11]] : o, deep = 0.5 * Math.max(...e.map((v, a) => Math.abs(v) * (t.box.hi[a] - t.box.lo[a]))), long = deep + 0.4 + 0.32 * b.speed, A = this.px(i, add(from, e, deep * 0.7)), B = this.px(i, add(from, e, long)), a = Math.atan2(B[1] - A[1], B[0] - A[0]), w = 11 / k; if (Math.hypot(B[0] - A[0], B[1] - A[1]) * k > 12) for (const [lw, col] of [[7, 'rgba(6,12,22,0.65)'], [3.6, '#9fd8ff']]) { c.strokeStyle = c.fillStyle = col; c.lineWidth = lw / k; c.lineCap = 'round'; c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0] - Math.cos(a) * w, B[1] - Math.sin(a) * w); c.stroke(); c.beginPath(); c.moveTo(B[0] + Math.cos(a) * w * 0.5, B[1] + Math.sin(a) * w * 0.5); c.lineTo(B[0] - Math.cos(a - 0.5) * w * 1.2, B[1] - Math.sin(a - 0.5) * w * 1.2); c.lineTo(B[0] - Math.cos(a + 0.5) * w * 1.2, B[1] - Math.sin(a + 0.5) * w * 1.2); c.closePath(); if (lw > 5) c.stroke(); c.fill(); } } }
       if (i === this.side || this.D.sides.length === 1) { const t = this.thing(i); if (t) { const R = this.reach(t), b = [t.m[3], t.m[7], t.m[11]]; line(Array.from({ length: 41 }, (_, j) => [b[0] + R * Math.sin(j * Math.PI / 20), b[1], b[2] + R * Math.cos(j * Math.PI / 20)]), 'rgba(255,207,63,0.5)', 1.2); }
-        for (const g of this.grips(i)) { if (g.foot) continue; const [x, y] = g.at; c.fillStyle = YELLOW; c.strokeStyle = '#241c05'; c.lineWidth = 1.5 / k; c.beginPath(); if (g.kind === 'lift') { const u = 9 / k; c.moveTo(x, y - u); c.lineTo(x + u * 0.85, y); c.lineTo(x + u * 0.32, y); c.lineTo(x + u * 0.32, y + u * 1.5); c.lineTo(x - u * 0.32, y + u * 1.5); c.lineTo(x - u * 0.32, y); c.lineTo(x - u * 0.85, y); c.closePath(); } else c.arc(x, y, (g.kind === 'size' ? 5 : 6.5) / k, 0, 7); if (g.kind !== 'point') { c.fill(); c.stroke(); } } }
+        for (const g of this.grips(i)) { if (g.foot) continue; const [x, y] = g.at; c.fillStyle = YELLOW; c.strokeStyle = '#241c05'; c.lineWidth = 1.5 / k; c.beginPath(); if (g.kind === 'lift') { const u = 12 / k; c.moveTo(x, y - u); c.lineTo(x + u * 0.85, y); c.lineTo(x + u * 0.32, y); c.lineTo(x + u * 0.32, y + u * 1.5); c.lineTo(x - u * 0.32, y + u * 1.5); c.lineTo(x - u * 0.32, y); c.lineTo(x - u * 0.85, y); c.closePath(); } else c.arc(x, y, (g.kind === 'size' ? 6 : 9) / k, 0, 7); if (g.kind !== 'point') { c.fill(); c.stroke(); } if (g.kind === 'turn') { const r = 4.6 / k; c.beginPath(); c.arc(x, y, r, -2.4, 1.6); c.lineWidth = 1.8 / k; c.stroke(); const q = 1.6; c.beginPath(); c.moveTo(x + r * Math.cos(q) - 3.6 / k, y + r * Math.sin(q)); c.lineTo(x + r * Math.cos(q) + 1.2 / k, y + r * Math.sin(q) - 3 / k); c.lineTo(x + r * Math.cos(q) + 1.2 / k, y + r * Math.sin(q) + 3 / k); c.closePath(); c.fillStyle = '#241c05'; c.fill(); } } }
       c.restore();
     });
   }
-  tag(c, i, p, text, k) { const [x, y] = this.px(i, p); c.font = `600 ${12 / k}px system-ui, sans-serif`; const w = c.measureText(text).width + 12 / k, h = 19 / k; c.fillStyle = 'rgba(12,15,20,0.85)'; c.beginPath(); c.roundRect(x - w / 2, y - h - 8 / k, w, h, 5 / k); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y - h / 2 - 8 / k); }
+  tag(c, i, p, text, k) { const [x, y] = this.px(i, p); this.label(c, x, y, text, k); }
+  label(c, x, y, text, k) { c.font = `600 ${13 / k}px system-ui, sans-serif`; const w = c.measureText(text).width + 16 / k, h = 23 / k, L = this.D.L; x = clamp(x, w / 2 + 2, L.W - w / 2 - 2); c.fillStyle = 'rgba(12,15,20,0.9)'; c.beginPath(); c.roundRect(x - w / 2, y - h - 8 / k, w, h, 7 / k); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y - h / 2 - 8 / k); }
 }

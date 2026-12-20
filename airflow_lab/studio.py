@@ -29,7 +29,11 @@ SHARE_SECONDS = 20 * 60
 MODEL_KINDS = (".stl", ".obj", ".ply", ".glb")
 KINDS = {"mp4": "video/mp4", "jpg": "image/jpeg"}
 SETTINGS = {"handle": str, "tags": str, "units": str, "format": str, "fps": (int, float), "rate": (int, float), "live": (int, float), "big": (int, float),
-            "music": (int, float), "voice": (int, float), "wind": (int, float), "chime": (int, float)}
+            "music": (int, float), "voice": (int, float), "wind": (int, float), "chime": (int, float),
+            "more": str, "seen": str, "last": str, "page": str, "mine": (int, float), "dots": (int, float)}  # more: which "More options" are open; seen: what was explained once; last: the clip to open next time; mine: use the saved style on new clips
+MAX_STYLE = 20_000  # characters of "My style"
+MAX_PICTURE = 80_000  # characters of a clip's small picture
+MAX_LOGO = 5_000_000  # bytes
 
 
 def videos_dir() -> Path:
@@ -105,6 +109,12 @@ class Studio:
             value = (given or {}).get(key)
             if isinstance(value, kind) and not isinstance(value, bool):
                 out[key] = value[:300] if isinstance(value, str) else value
+        if "style" in (given or {}):  # the look saved with "My style"; None forgets it
+            style = given["style"]
+            if style is None:
+                out.pop("style", None)
+            elif isinstance(style, dict) and len(json.dumps(style)) <= MAX_STYLE:
+                out["style"] = style
         _write(self.root / "settings.json", out)
         return out
 
@@ -121,7 +131,7 @@ class Studio:
                 c = _read(path)
             except (OSError, ValueError):
                 continue
-            out.append({"id": path.stem, "name": c.get("name") or "Untitled", "saved": c.get("saved") or 0})
+            out.append({"id": path.stem, "name": c.get("name") or "Untitled", "saved": c.get("saved") or 0, "pic": c.get("pic") or ""})
         return sorted(out, key=lambda c: c["saved"], reverse=True)
 
     def save_clip(self, given) -> dict:
@@ -132,7 +142,15 @@ class Studio:
         if not SAFE_ID.fullmatch(cid):
             cid = "c" + str(int(time.time() * 1000)) + secrets.token_hex(2)
         name = str(given.get("name") or scene.get("title") or "Untitled")[:120]
-        _write(self._clip_path(cid), {"name": name, "saved": time.time(), "scene": scene})
+        pic = given.get("pic")
+        if not (isinstance(pic, str) and pic.startswith("data:image/jpeg;base64,") and len(pic) <= MAX_PICTURE):
+            try:  # no new picture: keep the one it had
+                pic = _read(self._clip_path(cid)).get("pic")
+            except (OSError, ValueError):
+                pic = None
+        _write(self._clip_path(cid), {"name": name, "saved": time.time(), "scene": scene, **({"pic": pic} if pic else {})})
+        if given.get("last"):  # the window is closing: open this one next time
+            self.save_settings({"last": cid})
         return {"id": cid, "name": name}
 
     def clip(self, cid: str) -> dict:
@@ -143,6 +161,19 @@ class Studio:
 
     def delete_clip(self, cid: str) -> None:
         self._clip_path(cid).unlink(missing_ok=True)
+
+    # -- the channel's logo --
+    def save_logo(self, stream, length: int) -> dict:
+        if not 8 < length <= MAX_LOGO:
+            raise ValueError("that picture is too big")
+        self._receive(self.root / "logo.png", stream, length)
+        return {"ok": True}
+
+    def logo(self) -> bytes:
+        try:
+            return (self.root / "logo.png").read_bytes()
+        except OSError:
+            raise KeyError("no logo yet") from None
 
     # -- 3D models --
     def models(self) -> dict:

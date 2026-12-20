@@ -223,12 +223,17 @@ class AppContext:
                 self.quit.set()
 
 
+def last_page(studio: Studio) -> str:
+    """The page to open: the one that was used last."""
+    return "studio" if studio.settings().get("page") == "studio" else ""
+
+
 def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
     setup_logging()
     running = read_server_info()
     if running:
         if open_on_start:
-            open_window(running["url"])
+            open_window(running["url"] + last_page(Studio()))
         return 0
     ctx = AppContext()
     server = Server(ctx, port=port if port is not None else PREFERRED_PORT)
@@ -239,7 +244,7 @@ def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
     tmp.write_text(json.dumps(info), encoding="utf-8")
     os.replace(tmp, server_info_path())
     if open_on_start:
-        ctx.open_window()
+        ctx.open_window(last_page(ctx.studio))
     threading.Thread(target=ctx.watchdog, daemon=True).start()
     try:
         ctx.quit.wait()

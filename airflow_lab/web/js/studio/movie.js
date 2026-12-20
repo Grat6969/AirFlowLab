@@ -4,6 +4,7 @@
 // computer gives the same video, only later.
 
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
+import { addEffects } from './sounds.js';
 
 // best first; the plain names are what the video page shows
 const VIDEO = [
@@ -37,17 +38,15 @@ export async function pickAudio() {
 }
 
 // ---------- sound ----------
-// tracks: [{ buffer: AudioBuffer, gain, start }], wind: 0..1 adds soft rushing air. Returns a 48 kHz stereo AudioBuffer of the clip's length.
-export async function mixSound(seconds, { tracks = [], wind = 0, level = null, chime = null } = {}) {
+// tracks: [{ buffer: AudioBuffer, gain, start }], wind: 0..1 adds soft rushing air, effects: see sounds.js. Returns a 48 kHz stereo AudioBuffer of the clip's length.
+export async function mixSound(seconds, { tracks = [], wind = 0, level = null, chime = null, effects = [] } = {}) {
   const sr = 48000, ctx = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);
   for (const t of tracks) { if (!t?.buffer) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = t.buffer; const from = t.start || 0, v = t.gain ?? 1; g.gain.setValueAtTime(v, 0); const end = Math.min(seconds, from + t.buffer.duration); if (!t.voice && end >= seconds - 0.01) { g.gain.setValueAtTime(v, Math.max(0, seconds - 0.8)); g.gain.linearRampToValueAtTime(0, seconds); } s.connect(g).connect(ctx.destination); s.start(from); }
   if (wind > 0) { // brown noise through a moving filter
     const n = Math.ceil(seconds * sr), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0, seed = 7 + c; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; y = (y + 0.02 * (seed / 1073741823.5 - 1)) / 1.02; d[i] = y * 3.5; } }
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'lowpass'; f.Q.value = 0.6; for (let t = 0; t <= seconds; t += 0.25) { const u = level ? Math.max(0, Math.min(1, level(t))) : 0.6; f.frequency.linearRampToValueAtTime(250 + 900 * u + 160 * Math.sin(t * 1.7), t); g.gain.linearRampToValueAtTime(wind * (0.25 + 0.55 * u) * (t < 0.2 ? 0 : 1), t); } g.gain.linearRampToValueAtTime(0, seconds); s.connect(f).connect(g).connect(ctx.destination); s.start();
   }
-  if (chime !== null && chime < seconds) for (const [f, at, v] of [[659.3, 0, 0.22], [987.8, 0.11, 0.2], [1318.5, 0.11, 0.07]]) { // two soft bell notes
-    const o = ctx.createOscillator(), g = ctx.createGain(), t = chime + at; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.1); o.connect(g).connect(ctx.destination); o.start(t); o.stop(Math.min(seconds, t + 1.2));
-  }
+  addEffects(ctx, ctx.destination, [...(chime !== null ? [{ name: 'chime', at: chime }] : []), ...effects], seconds);
   return ctx.startRendering();
 }
 
