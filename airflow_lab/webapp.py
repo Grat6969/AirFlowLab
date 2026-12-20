@@ -18,7 +18,7 @@ from .scenario import normalize, presets
 from .server import Server, hello
 from .store import Store, summary
 from .studio import Studio
-from .updater import Updater
+from .updater import Updater, parse_version
 from .window import open_window
 
 log = logging.getLogger(__name__)
@@ -51,6 +51,55 @@ def read_server_info() -> Optional[dict]:
     if not isinstance(info, dict) or not hello(int(info.get("port") or 0)):
         return None
     return info
+
+
+def is_older(info: Optional[dict], mine: str = __version__) -> bool:
+    """Is the running copy described by ``info`` (server.json) an older version than this one?"""
+    return info is not None and parse_version(str(info.get("version") or "")) < parse_version(mine)
+
+
+def port_free(port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            if os.name != "nt":  # as the server binds (closed connections still waiting don't count)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def stop_running(info: dict, wait: float = 12.0) -> bool:
+    """Make an older running copy quit (politely first, then by its process id) and wait until its port is free."""
+    import signal
+    import urllib.request
+
+    port, pid = int(info.get("port") or 0), int(info.get("pid") or 0)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:  # newer copies understand this; older ones are ended by their process id below
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/quit", data=b"{}", method="POST",
+                                     headers={"X-Token": str(info.get("token") or ""), "Content-Type": "application/json"})
+        with opener.open(req, timeout=3) as resp:
+            asked = bool(json.loads(resp.read()).get("ok"))
+    except Exception:
+        asked = False
+    for attempt in range(2):
+        if not asked or attempt:
+            if pid and pid != os.getpid():
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError as exc:
+                    log.info("Could not end the old copy (pid %s): %s", pid, exc)
+        end, gone = time.time() + wait / 2, 0.0
+        while time.time() < end:
+            if not hello(port, timeout=0.5):
+                gone = gone or time.time()
+                if not port or port_free(port) or time.time() - gone > 3:  # quiet and free (or quiet long enough)
+                    return True
+            time.sleep(0.25)
+    return False
 
 
 class AppContext:
@@ -217,6 +266,15 @@ class AppContext:
             time.sleep(0.25)
         self.open_window(last_page(self.studio))
 
+    def quit_soon(self) -> dict:
+        """A newer copy is taking over: answer, then quit."""
+        def later():
+            time.sleep(0.3)
+            self.quit.set()
+
+        threading.Thread(target=later, daemon=True).start()
+        return {"ok": True}
+
     def apply_update(self) -> dict:
         self.updater.apply()
         self.restart_after = True
@@ -246,6 +304,11 @@ def main(open_on_start: bool = True, port: Optional[int] = None) -> int:
     setup_logging()
     after_update = os.environ.pop(RESTARTED, "") == "1"  # set by the copy that just installed an update
     running = read_server_info()
+    if running and is_older(running):  # e.g. a new version was installed while the old one still ran
+        log.info("Version %s is running; this is %s: taking over", running.get("version"), __version__)
+        if not stop_running(running):
+            log.warning("The old copy did not quit in time; starting anyway")
+        running = None
     if running:
         if open_on_start:
             open_window(running["url"] + last_page(Studio()))

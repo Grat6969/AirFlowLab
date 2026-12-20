@@ -170,6 +170,10 @@ class Server:
         def update_check(req, m, q, body):
             return ctx.updater.check()
 
+        @r("POST", "/api/quit")
+        def quit_app(req, m, q, body):  # a newer copy is taking over
+            return ctx.quit_soon()
+
         @r("POST", "/api/update/apply")
         def update_apply(req, m, q, body):
             return ctx.apply_update()

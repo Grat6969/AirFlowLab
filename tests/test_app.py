@@ -120,6 +120,62 @@ def test_server_and_jobs(home):
         srv.stop()
 
 
+def test_newer_copy_takes_over_only_from_older():
+    from airflow_lab.webapp import is_older
+
+    assert is_older({"version": "0.2.9"}, "0.3.0")
+    assert is_older({"version": "0.3.0"}, "0.3.1")
+    assert is_older({"version": "0.9.0"}, "0.10.0")  # compared as numbers
+    assert is_older({}, "0.3.1")  # a copy that doesn't say counts as old
+    assert not is_older({"version": "0.3.1"}, "0.3.1")
+    assert not is_older({"version": "0.4.0"}, "0.3.1")
+    assert not is_older({"version": "1.0.0"}, "0.12.4")
+    assert not is_older(None, "0.3.1")
+
+
+def test_older_copy_quits_when_asked(home):
+    from airflow_lab.server import Server, hello
+    from airflow_lab.webapp import AppContext, stop_running
+
+    ctx = AppContext()
+    srv = Server(ctx, port=0)
+    ctx.server = srv
+    srv.start()
+    threading.Thread(target=lambda: (ctx.quit.wait(10), srv.stop()), daemon=True).start()  # what main() does
+    assert hello(srv.port)
+    assert not stop_running({"port": srv.port, "token": "wrong", "pid": 0}, wait=1)  # a wrong token is refused...
+    assert not ctx.quit.is_set()
+    assert stop_running({"port": srv.port, "token": srv.token, "pid": 0}, wait=8)  # ...the right one makes it quit
+    assert ctx.quit.is_set() and not hello(srv.port)
+
+
+def test_too_old_to_quit_is_ended(home):
+    """A copy without /api/quit is ended by the process id it wrote to server.json."""
+    import sys
+
+    from airflow_lab.server import hello
+    from airflow_lab.webapp import stop_running
+
+    old = subprocess.Popen([sys.executable, "-c", (
+        "import json, http.server\n"
+        "from airflow_lab.server import APP_ID\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "    def log_message(self, *a): pass\n"
+        "    def do_GET(self):\n"
+        "        b = json.dumps({'app': APP_ID, 'version': '0.1.0'}).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)\n"
+        "    def do_POST(self): self.send_response(404); self.end_headers()\n"
+        "s = http.server.HTTPServer(('127.0.0.1', 0), H); print(s.server_address[1], flush=True); s.serve_forever()\n")],
+        cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    try:
+        port = int(old.stdout.readline())
+        assert hello(port)
+        assert stop_running({"port": port, "token": "x", "pid": old.pid}, wait=10)
+        assert old.wait(5) is not None and not hello(port)
+    finally:
+        if old.poll() is None:
+            old.kill()
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_js_syntax():
     for f in (ROOT / "airflow_lab" / "web" / "js").glob("*.js"):
