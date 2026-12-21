@@ -7,7 +7,7 @@ window does the GPU work and opens itself when needed) and read results, and
 make Clip Studio videos.
 
 ``install_claude_desktop()`` adds AirflowLab to Claude Desktop's config file
-(backing it up first); the app's Claude page has a button for it.
+(backing it up first); Help > Let Claude do it has a button for it, on both pages.
 """
 
 from __future__ import annotations

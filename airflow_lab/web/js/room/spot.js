@@ -60,6 +60,7 @@ const rank = (list) => [...list].filter(c => c.result).sort((a, b) => {
 });
 
 async function run(app) {
+  if (app.S.spot?.running) return;  // a second click while it runs
   const S = app.S, sp = S.spot, fan = S.scen.objects.find(o => o.id === sp.fanId); if (!fan || !S.solver) { toast('Wait a moment: the room is still being set up.'); return; }
   const secs = S.testSeconds || seconds;  // testSeconds: only for automatic tests on slow machines
   sp.spots = spotsFor(S.scen, fan); sp.original = { x: fan.x, z: fan.z, yaw: fan.yaw, pitch: fan.pitch }; sp.running = true; sp.done = false; sp.seconds = secs;
@@ -93,7 +94,7 @@ export function stopSpots(app, why = 'stopped') {
   app.renderRunLine(); if (S.step === 'spot') renderSpot(app);
 }
 function putThere(app, c) {
-  const S = app.S, fan = S.scen.objects.find(o => o.id === S.spot.fanId); if (!fan) return;
+  const S = app.S, fan = S.spot && S.scen.objects.find(o => o.id === S.spot.fanId); if (!fan) return;
   fan.x = c.x; fan.z = c.z; fan.yaw = c.yaw; if (c.pitch !== undefined && 'pitch' in fan) fan.pitch = c.pitch;
   const name = thingName(fan); S.spot = null; app.changed('spot');
   toast(`Moved the ${name.toLowerCase()} there. Undo puts it back.`, { action: ['Undo', app.undo] });

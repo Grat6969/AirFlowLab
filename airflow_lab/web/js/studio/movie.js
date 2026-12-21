@@ -41,12 +41,14 @@ export async function pickAudio() {
 // tracks: [{ buffer: AudioBuffer, gain, start }], wind: 0..1 adds soft rushing air, effects: see sounds.js. Returns a 48 kHz stereo AudioBuffer of the clip's length.
 export async function mixSound(seconds, { tracks = [], wind = 0, level = null, chime = null, effects = [] } = {}) {
   const sr = 48000, ctx = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);
-  for (const t of tracks) { if (!t?.buffer) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = t.buffer; const from = t.start || 0, v = t.gain ?? 1; g.gain.setValueAtTime(v, 0); const end = Math.min(seconds, from + t.buffer.duration); if (!t.voice && end >= seconds - 0.01) { g.gain.setValueAtTime(v, Math.max(0, seconds - 0.8)); g.gain.linearRampToValueAtTime(0, seconds); } s.connect(g).connect(ctx.destination); s.start(from); }
+  // with sound effects on top of music and voice, a limiter keeps the loud moments from crackling (clips without effects sound exactly as before)
+  const master = effects.length ? (() => { const c = ctx.createDynamicsCompressor(); c.threshold.value = -4; c.knee.value = 3; c.ratio.value = 20; c.attack.value = 0.003; c.release.value = 0.25; c.connect(ctx.destination); return c; })() : ctx.destination;
+  for (const t of tracks) { if (!t?.buffer) continue; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = t.buffer; const from = t.start || 0, v = t.gain ?? 1; g.gain.setValueAtTime(v, 0); const end = Math.min(seconds, from + t.buffer.duration); if (!t.voice && end >= seconds - 0.01) { g.gain.setValueAtTime(v, Math.max(0, seconds - 0.8)); g.gain.linearRampToValueAtTime(0, seconds); } s.connect(g).connect(master); s.start(from); }
   if (wind > 0) { // brown noise through a moving filter
     const n = Math.ceil(seconds * sr), b = ctx.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0, seed = 7 + c; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; y = (y + 0.02 * (seed / 1073741823.5 - 1)) / 1.02; d[i] = y * 3.5; } }
-    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'lowpass'; f.Q.value = 0.6; for (let t = 0; t <= seconds; t += 0.25) { const u = level ? Math.max(0, Math.min(1, level(t))) : 0.6; f.frequency.linearRampToValueAtTime(250 + 900 * u + 160 * Math.sin(t * 1.7), t); g.gain.linearRampToValueAtTime(wind * (0.25 + 0.55 * u) * (t < 0.2 ? 0 : 1), t); } g.gain.linearRampToValueAtTime(0, seconds); s.connect(f).connect(g).connect(ctx.destination); s.start();
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'lowpass'; f.Q.value = 0.6; for (let t = 0; t <= seconds; t += 0.25) { const u = level ? Math.max(0, Math.min(1, level(t))) : 0.6; f.frequency.linearRampToValueAtTime(250 + 900 * u + 160 * Math.sin(t * 1.7), t); g.gain.linearRampToValueAtTime(wind * (0.25 + 0.55 * u) * (t < 0.2 ? 0 : 1), t); } g.gain.linearRampToValueAtTime(0, seconds); s.connect(f).connect(g).connect(master); s.start();
   }
-  addEffects(ctx, ctx.destination, [...(chime !== null ? [{ name: 'chime', at: chime }] : []), ...effects], seconds);
+  addEffects(ctx, master, [...(chime !== null ? [{ name: 'chime', at: chime }] : []), ...effects], seconds);
   return ctx.startRendering();
 }
 

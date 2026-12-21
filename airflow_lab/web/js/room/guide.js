@@ -44,7 +44,7 @@ export function openHelp(app, tab = '') {
       ['Put a window in?', 'Add something > Open window. Click it to choose the wall, how far it is open and how warm it is outside.', null],
       ['Compare two setups?', 'Step 2: save a test, change something, save another test. Tick both under Saved tests and press Compare.', () => { w.close(); app.step('feel'); }],
       ['Undo a mistake?', 'Undo at the top right takes back one change after the other, Redo does it again. Opening a ready-made room can be undone too.', null],
-      ['Use feet or meters?', 'The °F and °C switch at the top right: °F uses feet, inches and mph, °C uses meters and m/s.', point([{ el: '#unitsBox', title: 'Units', text: '°F: feet and mph. °C: meters and m/s.' }])],
+      ['Use feet or meters?', 'The °F and °C switch at the top right: °F uses feet, inches and mph, °C uses meters and km/h.', point([{ el: '#unitsBox', title: 'Units', text: '°F: feet and mph. °C: meters and km/h.' }])],
       ['Use the keyboard?', 'Space pauses the air. Delete takes out the selected thing. Esc lets go of it. Ctrl+Z undo, Ctrl+Y redo.', null]],
     words: [['Sweat level', 'How much of your skin has to stay wet to get rid of your body heat (skin wettedness). Below 0.2 feels dry, above 0.5 you are soaked, 1 means the room cannot take your heat away.'],
       ['Breeze', 'How fast the air moves at your skin. Still air: under 0.2 mph. Light breeze: about 0.6 to 1.3 mph. Strong: over 2.7 mph.'],
