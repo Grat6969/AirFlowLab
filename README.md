@@ -41,8 +41,9 @@ the last clip reopens by itself, and Undo is always at the top.
 
 1. **Pick**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
 2. **Make it yours**: words, the place, what is compared, the air, the number, letters and colors, camera, captions and
-   arrows, sound, length. Click the title or the number right in the picture to change it. **Add something**: 68 real-size objects (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
-   plus your own 3D models (STL, OBJ, PLY, GLB, including phone scans). Drag anything right in the picture: things, people,
+   arrows, sound, length. Click the title or the number right in the picture to change it. **Add something**: 68 real-size objects that work (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
+   about 3,000 more ready-made things at their real size (animals, people, cars, planes, boats, furniture, food, buildings...;
+   search them or browse 28 categories, see [the library](#the-library-of-ready-made-things)), and your own 3D models (STL, OBJ, PLY, GLB, including phone scans). Drag anything right in the picture: things, people,
    windows, doors and the point where the air is measured. The yellow dot turns, the arrow lifts. **Live air** shows what it does while you move it.
 3. **Compare** up to four versions side by side. Change one thing per side.
 4. **Show** the air of the whole room (colored haze and up to 50,000 particles) or one sheet cut through it.
@@ -57,6 +58,16 @@ the last clip reopens by itself, and Undo is always at the top.
    to get the video on your phone. **Part 2** starts the follow-up.
 
 Videos are saved in `Videos\AirflowLab`. They are yours to post.
+
+### The library of ready-made things
+
+The first time Clip Studio opens, it downloads 2,954 ready-made 3D things (44 MB, once) and keeps them through updates.
+People and animals bring their body heat, TVs and fridges theirs. They come from free collections:
+[Polyfork](https://polyfork.dev) (CC BY 4.0), the [Sweet Home 3D](https://www.sweethome3d.com/free-3d-models/) libraries
+(CC BY 3.0 and CC0), [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), [Google Scanned Objects](https://research.google/blog/scanned-objects-by-google-research-a-dataset-of-3d-scanned-common-household-items/)
+(CC BY 4.0) and the [Poimandres market](https://github.com/pmndrs/market-assets) (CC0). The ones that ask to be credited
+are named in the caption and first comment of every video that uses them; who made each thing is in
+[CREDITS.txt](https://github.com/Grat6969/AirFlowLab/blob/things/CREDITS.txt). `tools/things` makes the library.
 
 ### How far to trust a clip
 
@@ -80,8 +91,8 @@ Heat that radiates from fires and heaters isn't in the air temperature, and wate
 
 ## Let Claude run it
 
-On the **Claude** tab, press **Add AirflowLab to Claude Desktop**, then quit Claude Desktop fully (tray icon >
-Quit) and open it again. Claude gets these tools:
+Open **Help > Let Claude do it** (or **Let Claude help** on My room), press **Add AirflowLab to Claude Desktop**, then
+quit Claude Desktop fully (tray icon > Quit) and open it again. Claude gets these tools:
 
 | Tool | What it does |
 |---|---|
@@ -92,13 +103,14 @@ Quit) and open it again. Claude gets these tools:
 | `check_simulation` | Keeps waiting on a long run |
 | `list_results` / `get_result` / `compare_results` | Saved results, driest first |
 | `clip_guide` / `list_clip_ideas` | How a Clip Studio clip is described, and the ready-made ones |
+| `find_things` | Searches the library of about 3,000 ready-made things for a clip |
 | `make_clip` / `check_clip` | Makes a video in Clip Studio and shows Claude the result card |
 
 Then ask something like: *"Use AirflowLab. I sweat in bed at night. Try a box fan at the foot of the bed, a
 ceiling fan and a pedestal fan oscillating, and tell me which keeps me driest."* Or: *"Make me an AirflowLab clip about a
 moose blocking a ceiling fan."*
 
-No Claude Desktop? **Save "Ask Claude" file** writes your room and recent results into one Markdown file
+No Claude Desktop? **Save the file for Claude** writes your room and recent results into one Markdown file
 to drop into any Claude chat. Claude can send back an edited room as text; paste it under Help > Let Claude do it.
 
 ## How the simulation works

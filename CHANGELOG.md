@@ -1,5 +1,16 @@
 # Changes
 
+## 0.4.0
+
+**Easier, and about 3,000 more things to put in a clip.**
+
+- **The library.** Add something now has 2,954 ready-made 3D things at their real size: animals, people, dinosaurs, cars, planes, boats, space, furniture, kitchen, food, toys, buildings and more. Search them (cow, couch, school bus) or browse 28 categories with pictures. People and animals bring their body heat. It downloads once (44 MB) in the background and stays through updates. Videos that use things whose makers ask for credit get it in the caption and first comment by themselves. Claude Desktop can search it too (`find_things`).
+- **Three steps on both pages.** The yellow button is always the next thing to press. Each page has a short welcome and a tour, and the app opens where you left off.
+- **Clip Studio**: swap anything and the title's words follow, click the title or number in the picture to change it, Undo and Redo everywhere, your last clip reopens, and messages are in plain words with a button that fixes them.
+- **Make every video yours**: colors and finishes for every thing, clothes, hair and hats for people, 21 floors, wall colors and patterns, air colors, particle shapes, camera moves, 11 themes, 9 fonts, intro and end cards, arrows, emoji, sounds and your logo. **My style** saves a look once and puts it on every new clip.
+- **My room** uses feet, inches, °F and mph, with a °F/°C switch at the top. "Set up my bedroom" builds your room from five questions. "How it feels" says in plain words whether you stay dry and whether you feel the fan. "Best spot for a fan" tries your fan in several spots and tells you where it works best.
+- **Updates you can't miss.** The version shows at the top. AirflowLab looks for updates once a day and shows a banner with Update now, which installs it and reloads the same window. Installing a new version while an old one still runs now replaces the old one.
+
 ## 0.3.1
 
 - **Particle opacity.** A slider next to the particle count, from 0% (gone) to 100% (nothing shows through). 60% is how they looked before. It works live and is saved with the clip.
