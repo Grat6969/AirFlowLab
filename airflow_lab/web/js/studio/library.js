@@ -48,25 +48,28 @@ function forms(w) {
 const alike = (a, b) => a === b || forms(a).some(x => forms(b).includes(x));
 // the word a name is about: "Table coral" is a coral, "Coffee table, gray" a table
 export function head(name) { const f = wordsOf(String(name).toLowerCase().split(/,| with | in | on | of | for | from /)[0]); return f.length ? f[f.length - 1] : ''; }
-export function rate(words, name, more = '', group = '') {
+export function rate(words, name, more = '', group = '', loose = false) {
   if (!words.length) return 1;
   const names = wordsOf(name), others = String(more).split(/\s+/).filter(Boolean), kinds = String(group).split(/\s+/).filter(Boolean), main = head(name); let total = 0, boost = 0;
   for (const w of words) {
     let best = 0;
-    names.forEach((n, i) => { const got = n === w ? 3 : alike(n, w) ? 2.8 : n.startsWith(w) ? 2 : 0; if (got) best = Math.max(best, got - 0.1 * Math.min(i, 5)); });
-    if (!best) best = others.some(o => alike(o, w)) ? 1 : w.length > 3 && others.some(o => o.startsWith(w)) ? 0.6 : 0;
+    // the word it is about counts most; a word describing it ("Dinosaur nest") less
+    names.forEach((n, i) => { const got = alike(n, w) ? (n === main ? (n === w ? 3 : 2.8) : 1.6) : n.startsWith(w) ? (n === main ? 1.4 : 1.2) : 0; if (got) best = Math.max(best, got - 0.1 * Math.min(i, 5)); });
+    best = Math.max(best, others.some(o => alike(o, w)) ? 2 : w.length > 3 && others.some(o => o.startsWith(w)) ? 0.8 : 0);
     if (!best && w.length > 3 && names.some(n => n.includes(w))) best = 0.4;
-    if (alike(main, w)) best += 0.3;
     if (kinds.some(k => alike(k, w))) { boost = 0.5; best = best || 0.3; }
-    if (!best) return 0;
+    if (!best && !loose) return 0;
     total += best;
   }
-  return total + boost - 0.02 * names.length;
+  return total ? total + boost - 0.02 * names.length : 0;
 }
 // The best matches for what was typed, best first; with no words, everything (in a category if given).
 export function findThings(text, group = null, limit = 120) {
-  const words = wordsOf(text), out = [];
-  LIB.rows.forEach((t, i) => { if (group && t.group !== group) return; const r = rate(words, t.name, t.words, LIB.groupOf.get(t.group)?.words); if (r) out.push([r, i, t]); });
+  const words = wordsOf(text); let out = [];
+  for (const loose of [false, true]) { // nothing fits every word ("big dog")? then the best fits for some of them
+    out = []; LIB.rows.forEach((t, i) => { if (group && t.group !== group) return; const r = rate(words, t.name, t.words, LIB.groupOf.get(t.group)?.words, loose); if (r) out.push([r, i, t]); });
+    if (out.length || words.length < 2) break;
+  }
   return out.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, limit).map(q => q[2]);
 }
 

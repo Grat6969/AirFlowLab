@@ -147,6 +147,8 @@ def test_search_ranks_names_first():
     assert score(words("cows"), "Cow") > 0 and score(words("snowmen"), "Snowman, white") > 0
     assert score(words("cow truck"), "Cow") == 0
     assert score(words("car"), "Police car", "", "cars trucks car") > score(words("car"), "Cattle car", "", "planes trains")
+    dinos = "dinosaurs dinosaur dino prehistoric"
+    assert score(words("dinosaur"), "T. rex", "tyrannosaurus rex dinosaur", dinos) > score(words("dinosaur"), "Dinosaur nest", "", dinos) > 0
 
 
 def test_find(tmp_path, web):

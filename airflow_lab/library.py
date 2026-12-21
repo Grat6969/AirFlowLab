@@ -184,11 +184,14 @@ class Library:
 
     def find(self, text: str, limit: int = 40) -> List[dict]:
         words = re.findall(r"[a-z0-9]+", (text or "").lower())
-        rated = []
-        for n, t in enumerate(self.things()):
-            rate = score(words, t["name"], t["words"], t["gwords"])
-            if rate:
-                rated.append((-rate, n, t))
+        for loose in (False, True):  # nothing fits every word ("big dog")? then the best fits for some of them
+            rated = []
+            for n, t in enumerate(self.things()):
+                rate = score(words, t["name"], t["words"], t["gwords"], loose)
+                if rate:
+                    rated.append((-rate, n, t))
+            if rated or len(words) < 2:
+                break
         return [t for _, _, t in sorted(rated, key=lambda r: r[:2])[:limit]]
 
 
@@ -217,28 +220,32 @@ def head(name: str) -> str:
     return found[-1] if found else ""
 
 
-def score(words: List[str], name: str, more: str = "", group: str = "") -> float:
+def score(words: List[str], name: str, more: str = "", group: str = "", loose: bool = False) -> float:
     """How well a thing fits the typed words: 0 when one of them fits nowhere.
     The thing's own name counts most (earlier words more), then its other
-    names, then its category. Kept the same as rate() in js/studio/library.js."""
+    names, then its category. Loose: words that fit nowhere are skipped.
+    Kept the same as rate() in js/studio/library.js."""
     names, others, kinds, main = re.findall(r"[a-z0-9]+", name.lower()), more.split(), group.split(), head(name)
     total, boost = 0.0, 0.0
     for w in words:
         best = 0.0
         for i, n in enumerate(names):
-            got = 3.0 if n == w else 2.8 if alike(n, w) else 2.0 if n.startswith(w) else 0.0
-            if got:
-                best = max(best, got - 0.1 * min(i, 5))
-        if not best:
-            best = 1.0 if any(alike(o, w) for o in others) else 0.6 if len(w) > 3 and any(o.startswith(w) for o in others) else 0.0
+            if alike(n, w):  # the word it is about counts most; a word describing it ("Dinosaur nest") less
+                got = (3.0 if n == w else 2.8) if n == main else 1.6
+            elif n.startswith(w):
+                got = 1.4 if n == main else 1.2
+            else:
+                continue
+            best = max(best, got - 0.1 * min(i, 5))
+        best = max(best, 2.0 if any(alike(o, w) for o in others) else 0.8 if len(w) > 3 and any(o.startswith(w) for o in others) else 0.0)
         if not best and len(w) > 3 and any(w in n for n in names):
             best = 0.4
-        if alike(main, w):
-            best += 0.3
         if any(alike(k, w) for k in kinds):
             boost = 0.5
             best = best or 0.3
-        if not best:
+        if not best and not loose:
             return 0.0
         total += best
-    return total + boost - 0.02 * len(names) if words else 1.0
+    if not words:
+        return 1.0
+    return total + boost - 0.02 * len(names) if total else 0.0
