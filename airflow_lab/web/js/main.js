@@ -15,7 +15,7 @@ import { renderRight, placeNew } from './room/things.js';
 import { welcome, openHelp } from './room/guide.js';
 import { setupBedroom } from './room/setup.js';
 import { spotBusy, stopSpots } from './room/spot.js';
-import { RoomMouse } from './room/mouse.js';
+import { RoomMouse, keepIn } from './room/mouse.js';
 
 const TOKEN = document.querySelector('meta[name=app-token]').content;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -384,7 +384,7 @@ function buildChrome() {
 // arrow keys: what is picked, a little to the side or to the back and front
 function nudge([x, z], by) {
   const R = S.scen.room, o = S.sel === '__you' ? S.scen.person : S.scen.objects.find(q => q.id === S.sel), at = (v, max) => Math.round(Math.min(max - 0.05, Math.max(0.05, v)) * 100) / 100; if (!o || S.measure) return;
-  if (o.wall) o.along = at(o.along + (o.wall === 'left' || o.wall === 'right' ? z : x) * by, o.wall === 'left' || o.wall === 'right' ? R.depth : R.width); else { o.x = at(o.x + x * by, R.width); o.z = at(o.z + z * by, R.depth); }
+  if (o.wall) o.along = at(o.along + (o.wall === 'left' || o.wall === 'right' ? z : x) * by, o.wall === 'left' || o.wall === 'right' ? R.depth : R.width); else { o.x = at(o.x + x * by, R.width); o.z = at(o.z + z * by, R.depth); keepIn(o, S.scen, S.sel === '__you'); }
   if (o.type === 'spot') spotMoved(); S.plan.draw(); S.mouse?.draw(); clearTimeout(nudge.timer); nudge.timer = setTimeout(() => changed('keys'), 450);  // the air starts again once the keys rest
 }
 const hint = (t) => { const e = $('#hint'); e.textContent = t; e.classList.toggle('carry', !!t && !!S.mouse?.drag?.sticky); };

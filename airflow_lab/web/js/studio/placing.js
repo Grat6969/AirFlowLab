@@ -29,6 +29,12 @@ export function freeSpot(scene, what, models = {}, opts = {}, size = 1, side = -
   return { at: mid.map(round), ...up };
 }
 
+// While it is dragged through a room: a thing stops at the walls instead of going halfway through them. Not where
+// there is a window or a door (a fan belongs right in it), and not when it is longer than the room anyway.
+export function keepIn(t, at, place, models = {}) {
+  if (place.type !== 'room' || t.on || t.tip || t.roll || THINGS[t.what]?.hang) return at; const g = ground(meshBox(t.what, t.opts, models), t.turn || 0, t.size), [W, , D] = place.size, hole = (wall, v) => (place.openings || []).some(o => o.wall === wall && Math.abs(o.at - v) < o.w / 2);
+  const one = (v, lo, hi, L, a, b, along) => { const min = hole(a, along) ? 0 : -lo, max = L - (hole(b, along) ? 0 : hi); return round(min > max ? clamp(v, 0, L) : clamp(v, min, max)); }; return [one(at[0], g[0], g[2], W, 'left', 'right', at[1]), one(at[1], g[1], g[3], D, 'back', 'front', at[0])];
+}
 // While it is dragged: a thing with a back turns it to the wall it comes close to. Returns what to change on top of the new place, or null.
 export function toWall(t, at, place, models = {}) {
   const B = backOf(t.what); if (!B || place.type !== 'room' || t.on) return null; const box = meshBox(t.what, t.opts, models), back = -box.lo[2] * t.size + B.gap, reach = back + (HANGS.has(t.what) ? 0.75 : 0.22), [W, , D] = place.size, near = [['back', at[1], 0], ['front', D - at[1], 180], ['left', at[0], 90], ['right', W - at[0], 270]].sort((a, b) => a[1] - b[1])[0]; if (near[1] > reach) return null;

@@ -7,6 +7,7 @@ import { SPOT, sideOf } from './scene.js';
 import { lenText, tempText, timeText } from '../units.js';
 import { allThings, inSentence, labelOf, sameVersions, starOf, versionName } from './explain.js';
 import { outside, resizeRoom, pullIn, boxes, freeSpot, windTime, yardFor } from './placing.js';
+import { isLibrary, nameOf } from './library.js';
 
 const list = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a[a.length - 1]}`);
 const byId = (s, id) => allThings(s).find(t => t.id === id);
@@ -19,6 +20,8 @@ const alive = (s) => s.sides.some((_, k) => { const q = sideOf(s, k), p = q.plac
 export function advice({ scene: s, models, D, sides, cells }) {
   const out = [], say = (text, fixes = [], info = false) => { if (!out.some(q => q.text === text)) out.push({ text, fixes, info }); }, room = s.place.type === 'room', all = allThings(s), u = s.units, raw = D?.sides.flatMap((q, k) => q.b.warnings.map(w => ({ w, k }))) || [], where = (k) => (s.sides.length > 1 ? ` in "${versionName(s, k)}"` : ''), size = (v) => `${lenText(v[0], u)} by ${lenText(v[2], u)}`;
 
+  // a library thing or an own 3D file that isn't there (yet): kept in the clip, shown again as soon as it can be
+  if (s.lost?.length) { const n = s.lost.length, t = s.lost[0].t, name = t.label || (isLibrary(t.what) ? nameOf(t.what) : String(t.what).slice(6)); say(n > 1 ? `${n} things in this clip can't be opened right now, so they are left out. Nothing is lost.` : `${name ? `"${name}"` : 'One thing in this clip'} can't be opened right now, so it is left out. Nothing is lost.`, [['Try again', (app) => app.tryLost()], ['Take it out for good', (app) => app.edit((z) => { delete z.lost; })]]); }
   if (!all.length) say(room ? 'This room is empty. Put something in it that blows, heats or cools.' : 'Nothing here yet. Put something in the wind.', [['Add something', (app) => { app.S.swap = null; app.addSomething(); }]], true);
   for (const q of room ? outside(s, models) : []) {
     const t = byId(s, q.id), n = inSentence(t), L = Math.max(q.size[0], q.size[2]), tall = q.size[1] > s.place.size[1] + 0.02; if (q.big) say(tall && L <= Math.max(s.place.size[0], s.place.size[2]) ? `The ${n} is ${lenText(q.size[1], u)} tall and the ceiling is at ${lenText(s.place.size[1], u)}.` : `The ${n} is ${lenText(L, u)} long. This room is only ${size(s.place.size)}.`, [['Make the room bigger', (app) => app.edit((z) => { [0, 2, 1].forEach(a => { const need = q.size[a] + (a === 1 ? 0.4 : 1.6); if (z.place.size[a] < need) resizeRoom(z, a, +need.toFixed(2), models); }); settle(z, q.id, models); })], ['Shrink it to fit', (app) => { const k = Math.min(...[0, 1, 2].map(a => (a === 1 ? 0.92 : 0.85) * s.place.size[a] / q.size[a])); app.edit((z) => { const r = byId(z, q.id); r.size = +(r.size * k).toFixed(3); settle(z, q.id, models); }); }]]);

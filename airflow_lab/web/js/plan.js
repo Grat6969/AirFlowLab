@@ -3,6 +3,7 @@
 
 import { dirFrom, fanSpeed, wallYaw } from './scenario.js';
 import { lenText } from './units.js';
+import { keepIn } from './room/mouse.js';
 
 const KIND_NAME = { bed: 'Bed', desk: 'Desk', dresser: 'Dresser', couch: 'Couch', wardrobe: 'Wardrobe', nightstand: 'Nightstand', other: 'Furniture' };
 
@@ -247,6 +248,7 @@ export class Plan {
     } else {
       t.x = round2(clamp(wx - this.drag.off[0], 0.05, R.width - 0.05));
       t.z = round2(clamp(wz - this.drag.off[1], 0.05, R.depth - 0.05));
+      if (!e.altKey) keepIn(t, this.scen, t === this.scen.person);
     }
     this.drag.moved = true;
     this.draw();

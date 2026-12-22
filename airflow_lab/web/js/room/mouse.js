@@ -39,6 +39,12 @@ export function partsOf(o, scen, isYou = false) {
     default: return [];
   }
 }
+// Something that stands in the room stops at the walls instead of going halfway through them, unless it is longer than
+// the room anyway. Changes its x and z when it has to.
+export function keepIn(o, scen, isYou = false) {
+  if (o.wall || o.type === 'spot') return; const parts = partsOf(o, scen, isYou); if (!parts.length) return;
+  for (const [k, a, L] of [['x', 0, scen.room.width], ['z', 2, scen.room.depth]]) { let lo = 1e9, hi = -1e9; for (const b of parts) { const t = b.yaw * Math.PI / 180, c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t)), half = a === 0 ? c * b.h[0] + s * b.h[2] : s * b.h[0] + c * b.h[2]; lo = Math.min(lo, b.c[a] - half); hi = Math.max(hi, b.c[a] + half); } const min = o[k] - lo, max = L - (hi - o[k]); if (min <= max && (o[k] < min || o[k] > max)) o[k] = r2(clamp(o[k], min, max)); }
+}
 // how far along the ray a turned box begins, or null
 function hitBox(r, b) {
   const a = b.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = r.o.map((v, q) => v - b.c[q]), o = [w[0] * c - w[2] * s, w[1], w[0] * s + w[2] * c], d = [r.d[0] * c - r.d[2] * s, r.d[1], r.d[0] * s + r.d[2] * c]; let t0 = 0, t1 = 1e9;
@@ -93,7 +99,7 @@ export class RoomMouse {
   finish() { const d = this.drag; this.letGo(); if (d.moved) this.app.changed('mouse'); else this.app.select(d.id); this.draw(); }
   moved(e) {
     const [x, y] = this.at(e), d = this.drag; if (!d) { this.hover(x, y); return; } if (!d.sticky && !d.moved && Math.hypot(x - d.x, y - d.y) < 4) return;
-    const o = this.find(d.id); if (!o) { this.letGo(); return; } const patch = this.patchFor(d, o, this.view.ray(x, y), x, y, e.altKey, e.shiftKey); if (!patch) return; d.moved = true; Object.assign(o, patch); const S = this.app.S;
+    const o = this.find(d.id); if (!o) { this.letGo(); return; } const patch = this.patchFor(d, o, this.view.ray(x, y), x, y, e.altKey, e.shiftKey); if (!patch) return; d.moved = true; Object.assign(o, patch); const S = this.app.S; if (d.kind === 'turn') { o.x = d.was.x; o.z = d.was.z; } if (!e.altKey) keepIn(o, this.scen, d.id === '__you');
     if (o.type !== 'spot') { const c = this.parts(d.id)[0]?.c; if (c && d.mid) this.view.carry(d.id, d.mid, c, (o.yaw ?? 0) - (d.was.yaw ?? 0) + (o.wall ? wallYaw(o.wall) - wallYaw(d.was.wall) : 0)); } else this.app.spotMoved();
     S.plan.draw(); this.app.select(d.id, true); this.say(d, o); this.draw();
   }
