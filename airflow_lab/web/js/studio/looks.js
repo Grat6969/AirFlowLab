@@ -27,12 +27,13 @@ export const CARD_LOOKS = { dim: 'Over the picture', solid: 'Plain color' };
 export const SOUNDS = { start: { none: 'Nothing', whoosh: 'Whoosh', riser: 'Rising hum', click: 'Click' }, result: { none: 'Nothing', chime: 'Chime', tada: 'Ta-da', drum: 'Drum roll', sad: 'Sad trombone', boing: 'Boing' } };
 
 // ---------- checking ----------
+const place3 = (v) => (Array.isArray(v) && v.length === 3 ? v.map(q => num(q, -400, 400) ?? 0) : undefined);
 const take = (raw, rules) => { const o = {}; if (raw && typeof raw === 'object') for (const [k, f] of Object.entries(rules)) { const v = raw[k] === undefined || raw[k] === null ? undefined : f(raw[k]); if (v !== undefined) o[k] = v; } return o; };
 const STYLE = {
   font: one(Object.keys(FONTS)), caps: flag(true), titleSize: range(0.5, 1.5), titleColor: hex, lineColor: hex, titleAt: one(['top', 'bottom']), titleAlign: one(['left', 'center']), titleLook: one(Object.keys(TITLES)), labelColor: hex, numberColor: hex, labelSize: range(0.6, 1.4),
   accent: hex, win: hex, back: hex, back2: hex, sky: hex, strip: hex, round: range(0, 60), line: flag(false), nameAt: one(Object.keys(NAME_AT)), nameSize: range(0.5, 3), logo: flag(true), clock: flag(false), scale: flag(false), print: flag(false), ring: flag(false), grid: flag(false), badge: str(24),
 };
-const CARD = { text: str(120), line: str(120), for: range(0.5, 6), look: one(Object.keys(CARD_LOOKS)), color: hex }, STICKER = { kind: one(Object.keys(STICKERS)), on: (v) => (Array.isArray(v) && v.length === 3 ? v.map(q => num(q, -400, 400) ?? 0) : str(40)(v)), text: str(40), side: range(0, 3), at: range(0, 90), for: range(0.3, 90), size: range(0.3, 4), color: hex, angle: range(-180, 180) };
+const CARD = { text: str(120), line: str(120), for: range(0.5, 6), look: one(Object.keys(CARD_LOOKS)), color: hex }, STICKER = { kind: one(Object.keys(STICKERS)), on: (v) => (Array.isArray(v) ? place3(v) : str(40)(v)), point: (v) => place3(v), text: str(40), side: range(0, 3), at: range(0, 90), for: range(0.3, 90), size: range(0.1, 6), color: hex, angle: range(-180, 180) };
 const SOUND = { start: one(Object.keys(SOUNDS.start)), result: one(Object.keys(SOUNDS.result)), pop: flag(true), tick: flag(true), wind: range(0, 1) };
 // a color scale of one's own: 2 to 8 colors from low to high, as "#rrggbb,#rrggbb"
 export const ownScale = (v) => { const l = typeof v === 'string' ? v.split(',').map(q => q.trim().toLowerCase()) : []; return l.length >= 2 && l.length <= 8 && l.every(q => HEX.test(q)) ? l.join(',') : null; };

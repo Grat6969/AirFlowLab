@@ -1,19 +1,20 @@
 // "Add something": a window with everything that can be put into a clip. It stands on its own so
 // it can be replaced by a bigger library: all it has to do is call app.addThing(name) with the
 // name of a thing (see things.js), 'model:NAME' for an imported model, or '@window', '@door',
-// '@hole', '@speed', '@temp', '@smoke'. When app.S.swap is set, addThing() swaps instead of adding.
+// '@hole', '@speed', '@temp', '@smoke', '@arrow', '@emoji', '@ring', '@text'. When app.S.swap is set, addThing() swaps instead of adding.
 
 import { $, h, fill, button, icon, dialog } from '../ui.js';
 import { THINGS } from './things.js';
 import { inSentence, allThings } from './explain.js';
 import { pictureOf } from './pictures.js';
 import { LIB, libraryPart, findThings } from './library.js';
+import { STICKERS } from './looks.js';
 
 const ALSO = { semi: 'truck lorry', pickup: 'truck car', bus: 'school', trex: 'dinosaur', dog: 'husky pet', couch: 'sofa', tv: 'television', windowac: 'air conditioner cooling', minisplit: 'air conditioner cooling', pctower: 'computer', boxfan: 'ventilator', pedfan: 'standing fan', deskfan: 'table fan', ceilfan: 'ceiling fan', ufo: 'alien spaceship', person: 'human man woman me you', portapotty: 'toilet', toilet: 'bathroom', heater: 'warm', moai: 'easter island statue', balloon: 'hot air', campfire: 'fire', bbq: 'grill fire', block: 'box ball cone cylinder wall', mug: 'coffee cup', cart: 'shopping trolley', coolingtower: 'nuclear power plant', hottub: 'jacuzzi', tree: 'plant', cactus: 'plant' };
 let last = 'all';
 export function addSomething(app) {
   const { S } = app, swap = S.swap && allThings(S.scene).find(t => t.id === S.swap), room = S.scene.place.type === 'room', mine = Object.keys(S.modelInfo || {}), groups = new Map(), put = (g, k, t) => (groups.get(g) || groups.set(g, []).get(g)).push([k, t]);
-  if (mine.length) for (const n of mine) put('My 3D models', 'model:' + n, n); for (const [k, t] of Object.entries(THINGS)) put(t.group, k, t.label); if (!swap) { if (room) for (const [k, t] of [['@window', 'Window'], ['@door', 'Door'], ['@hole', 'Hole in the wall']]) put('Windows and doors', k, t); for (const [k, t] of [['@temp', 'Temperature here'], ['@speed', 'Breeze here'], ['@smoke', 'Smoke or smell here']]) put('Measuring points', k, t); }
+  if (mine.length) for (const n of mine) put('My 3D models', 'model:' + n, n); for (const [k, t] of Object.entries(THINGS)) put(t.group, k, t.label); if (!swap) { if (room) for (const [k, t] of [['@window', 'Window'], ['@door', 'Door'], ['@hole', 'Hole in the wall']]) put('Windows and doors', k, t); for (const [k, t] of [['@temp', 'Temperature here'], ['@speed', 'Breeze here'], ['@smoke', 'Smoke or smell here']]) put('Measuring points', k, t); for (const [k, t] of Object.entries(STICKERS)) put('On the picture', '@' + k, t); }
   if (last !== 'all' && !groups.has(last)) last = 'all'; const grid = h('div', {}), more = libraryPart({ onPick: (what) => { done = true; close(); app.addThing(what); }, units: S.scene.units === 'us' ? 'us' : 'metric' }), chips = h('div', { class: 'chips' }), find = h('input', { type: 'text', placeholder: 'Search, for example: fan, cow, truck', 'aria-label': 'Search', autofocus: true, oninput: () => draw() });
   const card = ([k, t]) => h('button', { type: 'button', onclick: () => { done = true; close(); app.addThing(k); } }, pictureOf(k, S.models, 'blank'), h('span', {}, t)), hits = ([k, t], q) => q.split(/\s+/).every(w => `${t} ${k} ${ALSO[k] || ''}`.toLowerCase().includes(w));
   const draw = () => { const q = find.value.trim().toLowerCase(); fill(chips, [['all', 'Everything'], ...[...groups.keys()].map(g => [g, g]), ['more', 'More things (about 3,000)']].map(([g, t]) => h('button', { type: 'button', class: !q && last === g ? 'on' : '', 'aria-pressed': !q && last === g, onclick: () => { last = g; find.value = ''; draw(); } }, t))); const show = [...groups].map(([g, l]) => [g, q ? l.filter(e => hits(e, q)) : l]).filter(([g, l]) => l.length && (q || last === 'all' || last === g)); fill(grid, show.map(([g, l]) => [h('h3', {}, g), h('div', { class: 'pickers' }, l.map(card))]), show.length || !q || !LIB.ready || findThings(q, null, 1).length ? null : h('p', { class: 'note' }, `Nothing called "${find.value}" here. You can bring in your own 3D model with the button below, or use a Plain shape of the same size.`)); more.show(q, !q && (last === 'all' || last === 'more')); };

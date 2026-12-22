@@ -34,7 +34,7 @@ export function themeOf(s) {
   if (q.strip) o.strip = q.strip; if (q.sky) o.scene = rgbOf(q.sky); return o;
 }
 const FONT = FONTS.rubik[1]; let face = FONT; // the letters of the clip that is being drawn
-const font = (c, px, w = 700) => { c.font = `${w} ${px}px ${face}`; };
+export const font = (c, px, w = 700) => { c.font = `${w} ${px}px ${face}`; };
 export const ease = (t) => { t = Math.max(0, Math.min(1, t)); return 1 - Math.pow(1 - t, 3); };
 const back = (t) => { t = Math.max(0, Math.min(1, t)) - 1; return 1 + 2.4 * t * t * t + 1.4 * t * t; };
 function rr(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }

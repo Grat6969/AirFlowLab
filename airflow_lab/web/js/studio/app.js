@@ -13,11 +13,11 @@ import { IDEAS } from './ideas.js';
 import { makeMovie, mixSound } from './movie.js';
 import { importModel } from './mesh.js';
 import { Plan } from './plan.js';
-import { Hands, openingOf } from './hands.js';
+import { Hands, openingOf, pinOf } from './hands.js';
 import { captionFor, hashtagsFor, setupNotes } from './post.js';
 import { $, h, fill, button, toggle, dialog, toast, rememberIn, typing, icon } from '../ui.js';
 import { lenText } from '../units.js';
-import { inSentence, swapWords, allThings, versionName } from './explain.js';
+import { inSentence, swapWords, allThings, versionName, starOf } from './explain.js';
 import { freeSpot, toWall, aimAt, blows } from './placing.js';
 import { advice, plainError } from './messages.js';
 import { renderPick } from './pick.js';
@@ -26,7 +26,7 @@ import { renderThings } from './parts.js';
 import { renderMake, renderVideos, postDialog } from './make.js';
 import { modelDialog } from './model.js';
 import { effectsOf } from './sounds.js';
-import { applyStyle } from './looks.js';
+import { applyStyle, STICKERS } from './looks.js';
 import { addSomething } from './add.js';
 import { LIB, ensureLibrary, loadLibrary, shapeOf, thingFor, nameOf, idOf, isLibrary, libraryState, getLibrary } from './library.js';
 import { openHelp, welcome, tourStudio } from './guide.js';
@@ -221,21 +221,22 @@ function swapThing(id, what, all = false) {
   edit((s) => {
     for (const t of allThings(s)) if (ids.has(t.id)) { const floats = t.y !== null && !lifted; for (const k of ['opts', 'heat', 'label', 'color', 'finish', 'fill']) delete t[k]; Object.assign(t, { what, size: 1, tip: 0, roll: 0, smoke: 0, y: floats ? null : t.y }, extrasOf(what)); if (s.place.type === 'room') { const w = toWall({ ...t, opts: {} }, t.at, s.place, S.models); if (w) Object.assign(t, w); } }
     for (const q of s.sides) for (const [k, c] of Object.entries(q.change)) if (ids.has(k)) { for (const f of ['opts', 'heat', 'color', 'finish', 'size', 'smoke']) delete c[f]; if (!Object.keys(c).length) delete q.change[k]; }
+    for (const p of s.stickers || []) if (ids.has(p.on)) delete p.point;
     const say = (o, k) => { const w = swapWords(o[k], old, name); if (w !== o[k]) { o[k] = w; changed.push(w); } }; for (const k of ['title', 'question', 'note', 'result']) say(s, k); say(s.measure, 'say'); s.sides.forEach(q => say(q, 'label')); (s.beats || []).forEach(b => say(b, 'text'));
   }); S.sel = id; hands.sel = id; renderPanels(); toast(`Swapped the ${inSentence(old)} for ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}.${changed.length ? ' The words changed too.' : ''}`, { action: !all && twins.length ? [`Swap the other ${twins.length === 1 ? 'one' : twins.length} too`, () => { for (const t of twins) if (allThings(S.scene).find(q => q.id === t)?.what !== what) { undo(); swapThing(id, what, true); break; } }] : ['Undo', undo] });
 }
 const startSwap = (id) => { S.swap = id; addSomething(app); };
-// a measuring point, a window, a door or a hole
+// a measuring point, a window, a door, a hole, or something on top of the picture
 function addPart(what) {
-  const k = what.slice(1), p = S.scene.place; if (PARTS[k]) { if (p.type !== 'room') { status('Windows and doors need a room.', 'bad', ['Change the place', () => step('change', 'place')]); return; } const own = S.side >= 0 && S.scene.sides[S.side].change.place?.openings; edit((s) => { const o = { ...PARTS[k] }; o.h = Math.min(o.h, s.place.size[1] - o.y - 0.1); (own ? s.sides[S.side].change.place.openings : s.place.openings).push({ ...o, at: s.place.size[2] / 2 }); }); carry('@open:' + ((own ? S.scene.sides[S.side].change.place.openings : S.scene.place.openings).length - 1), true); return; }
+  const k = what.slice(1), p = S.scene.place; if (STICKERS[k]) { if (S.scene.stickers?.length >= 24) { toast('That is as many as fit on one video: 24.'); return; } const t = starOf(S.scene) || allThings(S.scene).find(q => !q.hide); edit((s) => { (s.stickers ||= []).push({ kind: k, on: t ? t.id : p.type === 'room' ? p.size.map(v => v / 2) : [0, 1, 0], ...(k === 'emoji' ? { text: '😱' } : {}) }); }); carry('@pin:' + (S.scene.stickers.length - 1), true); return; } if (PARTS[k]) { if (p.type !== 'room') { status('Windows and doors need a room.', 'bad', ['Change the place', () => step('change', 'place')]); return; } const own = S.side >= 0 && S.scene.sides[S.side].change.place?.openings; edit((s) => { const o = { ...PARTS[k] }; o.h = Math.min(o.h, s.place.size[1] - o.y - 0.1); (own ? s.sides[S.side].change.place.openings : s.place.openings).push({ ...o, at: s.place.size[2] / 2 }); }); carry('@open:' + ((own ? S.scene.sides[S.side].change.place.openings : S.scene.place.openings).length - 1), true); return; }
   edit((s) => { const m = s.measure; if (!SPOT.includes(m.what)) m.best = 'none'; Object.assign(m, { what: k, say: '', at: p.type === 'room' ? [p.size[0] / 2, Math.min(1.2, p.size[1] / 2), p.size[2] / 2] : [0, 1.2, 0] }); }); carry('@point', true);
 }
 // It follows the mouse until the next click, in the picture or on the floor plan. A click anywhere else leaves it where it is.
-function carry(sel, fresh = false) { showPlayer(null); S.sel = sel; E.fresh = fresh; renderPanels(); hands.sel = sel; if (E.preview?.sides.length && !E.busy) { E.preview.restage(S.scene); if (sel === '@point') E.preview.remark(S.scene); } hands.carry(sel); plan.carry(sel); hint(`Move into the picture and click where it goes.${fresh ? ' Esc: never mind.' : ''}`, true); }
+function carry(sel, fresh = false) { showPlayer(null); S.sel = sel; E.fresh = fresh; renderPanels(); hands.sel = sel; if (E.preview?.sides.length && !E.busy) { if (pinOf(sel) >= 0) E.preview.relook(S.scene); else E.preview.restage(S.scene); if (sel === '@point') E.preview.remark(S.scene); } hands.carry(sel); if (pinOf(sel) < 0) plan.carry(sel); hint(`Move into the picture and click where it goes.${fresh ? ' Esc: never mind.' : ''}`, true); }
 function letGo() { if (!hands?.drag && !plan?.drag) return; hands.letGo(); plan.letGo(); E.trial = null; hint(''); }
 // Put a change made with the mouse into a clip. panel: the picture it was made in (-1: the floor plan of all versions).
 function setPart(s, sel, patch, panel) {
-  if (sel === '@sheet') { s.show.slice.at = patch.sheet; return; } if (sel === '@point') { if (patch.at) { if (!Array.isArray(s.measure.at)) s.measure.say = ''; s.measure.at = patch.at; } return; }
+  if (sel === '@sheet') { s.show.slice.at = patch.sheet; return; } if (pinOf(sel) >= 0) { const q = s.stickers?.[pinOf(sel)]; if (q) { Object.assign(q, patch); for (const f of ['point', 'size']) if (q[f] === null) delete q[f]; } return; } if (sel === '@point') { if (patch.at) { if (!Array.isArray(s.measure.at)) s.measure.say = ''; s.measure.at = patch.at; } return; }
   const j = openingOf(sel); if (j >= 0) { const o = (s.sides[panel]?.change.place?.openings || s.place.openings)[j]; if (o) Object.assign(o, patch); return; }
   // a side keeps its own version of a thing it already moved itself; everything else goes to all sides, unless one side is picked
   const own = s.sides[panel]?.change[sel], k = S.side >= 0 ? (panel >= 0 ? panel : S.side) : s.sides[panel]?.add.some(t => t.id === sel) || (own && Object.keys(patch).some(q => own[q] !== undefined)) ? panel : -1, list = k >= 0 ? sideOf(s, k).things : s.things, t = list.find(q => q.id === sel); if (!t) return;
@@ -249,16 +250,17 @@ function helped(sel, patch, panel, free) {
 }
 // while the mouse moves something: show it, keep it to ourselves until it lets go
 function changing(sel, patch, panel, done, free = false) {
-  patch = helped(sel, patch, panel, free); if (done) { const any = Object.keys(patch).length; hands.letGo(); plan.letGo(); E.trial = null; hint(''); if (any) { saw('drag'); edit((s) => setPart(s, sel, patch, panel)); } else { renderPanels(); redraw((D) => D.restage(S.scene)); } return; }
-  const s = E.trial = clone(S.scene); setPart(s, sel, patch, panel); drawPlan(); redraw((D) => (sel === '@point' ? D.remark(s) : sel === '@sheet' ? D.relook(s) : D.restage(s))); if (hands.drag?.sticky) return; const at = patch.at || null, L = (v) => lenText(v, S.scene.units);
-  hint(patch.turn !== undefined && !at ? 'Turning' : patch.y !== undefined && !patch.wall && !at ? `${L(patch.y)} off the floor` : sel === '@point' ? `${L(at[1])} off the floor` : patch.sheet !== undefined ? `${L(patch.sheet)} in` : patch.w ? `${L(patch.w)} wide, ${L(patch.h)} high` : Array.isArray(at) && S.scene.place.type === 'room' ? `${L(at[0])} from the left wall, ${L(at[1])} from the back wall` : '');
+  patch = helped(sel, patch, panel, free); if (done) { const any = Object.keys(patch).length; hands.letGo(); plan.letGo(); E.trial = null; hint(''); if (any) { saw('drag'); edit((s) => setPart(s, sel, patch, panel)); } else { renderPanels(); redraw((D) => (pinOf(sel) >= 0 ? D.relook(S.scene) : D.restage(S.scene))); } return; }
+  const s = E.trial = clone(S.scene); setPart(s, sel, patch, panel); drawPlan(); redraw((D) => (sel === '@point' ? D.remark(s) : sel === '@sheet' || pinOf(sel) >= 0 ? D.relook(s) : D.restage(s))); if (hands.drag?.sticky) return; const at = patch.at || null, L = (v) => lenText(v, S.scene.units);
+  hint(pinOf(sel) >= 0 ? pinHint(patch) : patch.turn !== undefined && !at ? 'Turning' : patch.y !== undefined && !patch.wall && !at ? `${L(patch.y)} off the floor` : sel === '@point' ? `${L(at[1])} off the floor` : patch.sheet !== undefined ? `${L(patch.sheet)} in` : patch.w ? `${L(patch.w)} wide, ${L(patch.h)} high` : Array.isArray(at) && S.scene.place.type === 'room' ? `${L(at[0])} from the left wall, ${L(at[1])} from the back wall` : '');
 }
-function dropIt(sel, fresh) { E.trial = null; plan.letGo(); hint(''); if (fresh) undo(); else { renderPanels(); redraw((D) => (sel === '@point' ? D.remark(S.scene) : D.restage(S.scene))); } }
+const pinHint = (p) => { if (p.on === undefined) return p.angle !== undefined ? 'Pull it longer, or turn it' : 'Bigger or smaller'; if (Array.isArray(p.on)) return 'Here in the air'; const t = allThings(S.scene).find(q => q.id === p.on); return t ? `${p.point ? 'On' : 'Around'} the ${inSentence(t)}` : ''; };
+function dropIt(sel, fresh) { E.trial = null; plan.letGo(); hint(''); if (fresh) undo(); else { renderPanels(); redraw((D) => (sel === '@point' ? D.remark(S.scene) : pinOf(sel) >= 0 ? D.relook(S.scene) : D.restage(S.scene))); } }
 const hint = (t, strong = false) => { const e = $('#hint'); e.textContent = t || (S.job || !$('#player').hidden ? '' : S.step === 'change' && !known('drag') ? 'Drag anything in the picture to move it. Drag the background to look around.' : ''); e.classList.toggle('carry', strong); };
 function selectPart(sel, panel = -1) { if (S.side >= 0 && panel >= 0 && panel !== S.side) S.side = panel; if (sel && S.step !== 'change') step('change'); if (S.sel !== sel || panel >= 0) { S.sel = sel; hands.sel = sel; renderPanels(); } hint(''); }
 // arrow keys: a little to the side, or to the back and front
 function nudge([dx, dz], by) {
-  const s = S.scene, at = (v, d) => +(v + d * by).toFixed(3), j = openingOf(S.sel), panel = S.side >= 0 ? S.side : 0; let patch = null; if (S.sel === '@point') { const m = E.preview?.sides[0]?.b; if (m?.mark) { const q = m.mark.map((v, a) => +(v - m.off[a]).toFixed(3)); patch = { at: [at(q[0], dx), q[1], at(q[2], dz)] }; } } else if (j >= 0) { const o = (s.sides[panel]?.change.place?.openings || s.place.openings)[j]; patch = { at: Math.max(0, at(o.at, o.wall === 'left' || o.wall === 'right' ? dz : dx)) }; } else { const t = current().find(q => q.id === S.sel); if (t) patch = { at: [at(t.at[0], dx), at(t.at[1], dz)] }; } if (patch) edit((q) => setPart(q, S.sel, patch, S.side));
+  const s = S.scene, at = (v, d) => +(v + d * by).toFixed(3), j = openingOf(S.sel), panel = S.side >= 0 ? S.side : 0; let patch = null; if (pinOf(S.sel) >= 0) patch = hands.push(s.stickers[pinOf(S.sel)], pinOf(S.sel), dx * 60 * by, dz * 60 * by); else if (S.sel === '@point') { const m = E.preview?.sides[0]?.b; if (m?.mark) { const q = m.mark.map((v, a) => +(v - m.off[a]).toFixed(3)); patch = { at: [at(q[0], dx), q[1], at(q[2], dz)] }; } } else if (j >= 0) { const o = (s.sides[panel]?.change.place?.openings || s.place.openings)[j]; patch = { at: Math.max(0, at(o.at, o.wall === 'left' || o.wall === 'right' ? dz : dx)) }; } else { const t = current().find(q => q.id === S.sel); if (t) patch = { at: [at(t.at[0], dx), at(t.at[1], dz)] }; } if (patch) edit((q) => setPart(q, S.sel, patch, S.side));
 }
 // A changed look or set on the way to its final form (camera, a thing being dragged): shown at once.
 let painting = false, paintAgain = false; async function redraw(how) { const D = E.preview; if (!D?.sides.length || E.busy) return; how(D); if (E.loop && $('#player').hidden) return; if (painting) { paintAgain = true; return; } painting = true; try { await D.paint(Math.max(0, D.k), view()); hands.draw(); } catch (e) { log(e.message); } finally { painting = false; if (paintAgain) { paintAgain = false; redraw(() => {}); } } }

@@ -7,7 +7,7 @@
 // strictly in order, so the result doesn't depend on how fast any of it goes.
 
 import { Flow, AIR, MAT } from './flow.js';
-import { buildSide, layOut, sharedDomain, DETAIL, FLOORS, OPACITY } from './scene.js';
+import { buildSide, layOut, sharedDomain, DETAIL, FLOORS, OPACITY, pointOf } from './scene.js';
 import { Stage, frameCamera, fitFor, stopsOf } from './render.js';
 import { compose, layout, themeOf, showValue, SAY, toUnit, ease } from './frame.js';
 import { bare, dressOf, SHAPES } from './looks.js';
@@ -238,7 +238,16 @@ export class Director {
   // Closer by way.zoom, drifting toward what the clip is about: the measuring point, or the thing in the wind.
   closer(s, i, w, h, f, way) { const b = s.b, t = b.mark || (b.bodies?.[0] ? b.bodies[0].box.lo.map((v, a) => (v + b.bodies[0].box.hi[a]) / 2) : this.fit[i].lo.map((v, a) => (v + this.fit[i].hi[a]) / 2)), q = frameCamera(this.fit[i], w, h, { ...this.cam, az: this.cam.az + way.az, el: this.cam.el + way.el, fit: f }).project(t), k = way.zoom, n = [clamp(2 * q[0] / w - 1, -1, 1), clamp(1 - 2 * q[1] / h, -1, 1)], go = 1 - k - 0.75 * (1 - 1 / k); return { s: k * f.s, x: k * f.x + n[0] * go, y: k * f.y + n[1] * go }; }
   // where the stickers of this picture are: the middle of their thing and how big it looks
-  pins(s, i, cam, w, h) { const out = []; for (const q of this.scene.stickers || []) { if (q.side !== undefined && q.side !== i) continue; const b = s.b, t = Array.isArray(q.on) ? null : b.set.placed.find(r => r.t.id === q.on), at = Array.isArray(q.on) ? q.on.map((v, a) => v + b.off[a]) : q.on === 'spot' ? b.mark : null; if (!t && !at) continue; const B = t ? t.box : { lo: at, hi: at }; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let c = 0; c < 8; c++) { const v = cam.project([c & 1 ? B.hi[0] : B.lo[0], c & 2 ? B.hi[1] : B.lo[1], c & 4 ? B.hi[2] : B.lo[2]]); x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); } const x = (x0 + x1) / 2 / w, y = (y0 + y1) / 2 / h; if (x > -0.2 && x < 1.2 && y > -0.2 && y < 1.2) out.push({ s: q, x, y, w: (x1 - x0) / w, h: (y1 - y0) / h }); } return out; }
+  // Where the arrows, emoji, circles and name tags go in the picture of side i. n: which one, x, y: the
+  // place it points at, w, h: how big its thing looks (all 0..1). With a point of its own (q.point) it
+  // points at that spot of the thing instead of the middle of it.
+  pins(s, i, cam, w, h) {
+    const out = []; (this.scene.stickers || []).forEach((q, n) => {
+      if (q.side !== undefined && q.side !== i) return; const b = s.b, t = Array.isArray(q.on) ? null : b.set.placed.find(r => r.t.id === q.on), at = Array.isArray(q.on) ? q.on.map((v, a) => v + b.off[a]) : q.on === 'spot' ? b.mark : null; if (!t && !at) return;
+      const v = this.spanOf(t ? t.box : { lo: at, hi: at }, cam, w, h); if (t && q.point) { const c = cam.project(pointOf(t.m, q.point)); v.x = c[0] / w; v.y = c[1] / h; if (q.kind !== 'ring') v.w = v.h = 0; } if (v.x > -0.2 && v.x < 1.2 && v.y > -0.2 && v.y < 1.2) out.push({ s: t && q.kind === 'text' && !q.text ? { ...q, text: t.t.label || t.T.label } : q, n, ...v }); // a name tag with no words of its own says what it is on
+    }); return out;
+  }
+  spanOf(B, cam, w, h) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let c = 0; c < 8; c++) { const v = cam.project([c & 1 ? B.hi[0] : B.lo[0], c & 2 ? B.hi[1] : B.lo[1], c & 4 ? B.hi[2] : B.lo[2]]); x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); } return { x: (x0 + x1) / 2 / w, y: (y0 + y1) / 2 / h, w: (x1 - x0) / w, h: (y1 - y0) / h }; }
   // Put frame k together in canvas context c: pictures, words, numbers.
   async put(k, c, shots, card = null) {
     const sc = this.scene, N = this.frames, L = this.L, T = k / this.fps, images = [], marks = shots.map(q => q.mark), pins = shots.map(q => q.pins); for (const q of shots) images.push(this.env.toDrawable(await q.px, q.w, q.h)); if (this.halt) return;

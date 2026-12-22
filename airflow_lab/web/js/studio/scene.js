@@ -80,7 +80,9 @@ function matrixOf(t, side, models, off) {
   let m = mul(move(t.at[0] + off[0], y + off[1], t.at[1] + off[2]), rot('y', t.turn)); if (t.tip) m = mul(m, rot('x', t.tip)); if (t.roll) m = mul(m, rot('z', t.roll)); return mul(m, scaleM(t.size));
 }
 const dirOf = (m, d) => { const v = [m[0] * d[0] + m[1] * d[1] + m[2] * d[2], m[4] * d[0] + m[5] * d[1] + m[6] * d[2], m[8] * d[0] + m[9] * d[1] + m[10] * d[2]], l = Math.hypot(...v) || 1; return v.map(q => q / l); };
-const pointOf = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]];
+export const pointOf = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]];
+// and back: a place in the room, as seen from the thing that m puts there
+export const pointIn = (m, p) => { const d = [p[0] - m[3], p[1] - m[7], p[2] - m[11]], k = m[0] ** 2 + m[4] ** 2 + m[8] ** 2 || 1; return [0, 1, 2].map(a => (m[a] * d[0] + m[4 + a] * d[1] + m[8 + a] * d[2]) / k); };
 const HEAD = { stand: [0, 1.62, 0.22], arms: [0, 1.62, 0.22], sit: [0, 1.22, 0.24], lie: [0, 0.32, -0.74] };
 
 // The simulated box for a side: { L: size, off: where room (0,0,0) sits in it, pads }
