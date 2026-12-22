@@ -15,13 +15,13 @@ import { importModel } from './mesh.js';
 import { Plan } from './plan.js';
 import { Hands, openingOf, pinOf } from './hands.js';
 import { captionFor, hashtagsFor, setupNotes } from './post.js';
-import { $, h, fill, button, toggle, dialog, toast, rememberIn, typing, icon } from '../ui.js';
+import { $, h, fill, button, toggle, dialog, toast, rememberIn, typing, icon, popButton } from '../ui.js';
 import { lenText } from '../units.js';
 import { inSentence, swapWords, allThings, versionName, starOf } from './explain.js';
 import { freeSpot, toWall, aimAt, blows } from './placing.js';
 import { advice, plainError } from './messages.js';
 import { renderPick } from './pick.js';
-import { renderChange } from './change.js';
+import { renderChange, particleSliders } from './change.js';
 import { renderThings } from './parts.js';
 import { renderMake, renderVideos, postDialog } from './make.js';
 import { modelDialog } from './model.js';
@@ -293,7 +293,7 @@ function wire() {
   rememberIn(S.settings.more.split(',').filter(Boolean), (l) => { S.settings.more = l.join(','); saveSettings(); });
   fill($('#steps'), STEPS.map(([k, t], i) => h('button', { type: 'button', 'data-step': k, onclick: () => step(k) }, h('i', {}, String(i + 1)), h('span', {}, t)))); const tool = (id, pic, t, title, fn) => { const b = $('#' + id); b.type = 'button'; b.title = title; b.onclick = fn; fill(b, icon(pic, 18), h('span', {}, t)); }; tool('btnUndo', 'undo', 'Undo', 'Take back the last change (Ctrl+Z)', undo); tool('btnRedo', 'redo', 'Redo', 'Do it again (Ctrl+Y)', redo); tool('btnHelp', 'help', 'Help', 'How do I...?', () => openHelp(app));
   buildRunBar(); const big = (on) => { E.big = !!on; const b = $('#btnBig'); b.classList.toggle('on', E.big); fill(b, icon('big', 18), h('span', {}, E.big ? 'Show the whole video' : 'Bigger picture')); };
-  fill($('#look'), toggle('Moving air', S.settings.live ?? 1, (on) => { S.settings.live = on ? 1 : 0; saveSettings(); preview(0); }), button('', () => {}, { id: 'btnBig', title: 'Only the rooms, as big as they fit: easier for placing things. The video keeps its shape.' }), button('Straighten the view', () => edit((s) => { Object.assign(s.show.camera, { az: null, el: null, zoom: 1 }); }), { id: 'btnReset', pic: 'camera', title: 'Back to the normal camera' })); $('#look .toggle').id = 'liveRow'; $('#look .toggle').title = 'Run the air right here while you change things. It rests when you use another window.'; $('#look input').id = 'chkLive'; big(S.settings.big); $('#btnBig').onclick = () => { big(!E.big); S.settings.big = E.big ? 1 : 0; saveSettings(); showPlayer(null); preview(0); }; $('#btnReset').hidden = true;
+  fill($('#look'), toggle('Moving air', S.settings.live ?? 1, (on) => { S.settings.live = on ? 1 : 0; saveSettings(); preview(0); }), popButton('Particles', 'dots', (close) => { const p = particleSliders(app); return [p.many, p.solid, p.size, isLive() ? null : h('p', { class: 'hint' }, 'Switch on "Moving air" next to this button to see them right here.'), button('Shape, color and more', () => { close(); step('change', 'air'); }, { pic: 'air', small: true, wide: true })]; }, { id: 'btnDots', title: 'How many particles show the air, and how solid they are', beside: () => $('#view') }), button('', () => {}, { id: 'btnBig', title: 'Only the rooms, as big as they fit: easier for placing things. The video keeps its shape.' }), button('Straighten the view', () => edit((s) => { Object.assign(s.show.camera, { az: null, el: null, zoom: 1 }); }), { id: 'btnReset', pic: 'camera', title: 'Back to the normal camera' })); $('#look .toggle').id = 'liveRow'; $('#look .toggle').title = 'Run the air right here while you change things. It rests when you use another window.'; $('#look input').id = 'chkLive'; big(S.settings.big); $('#btnBig').onclick = () => { big(!E.big); S.settings.big = E.big ? 1 : 0; saveSettings(); showPlayer(null); preview(0); }; $('#btnReset').hidden = true;
   const add = $('#btnAddThing'); fill(add, icon('plus', 20), h('span', {}, 'Add something')); add.onclick = () => { S.swap = null; app.addSomething(); }; $('#modelFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) addModel(f); };
   addEventListener('keydown', (e) => {
     const typed = typing(), mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(); if (mod && !typed && (key === 'z' || key === 'y')) { e.preventDefault(); if (S.job) return; key === 'y' || e.shiftKey ? redo() : undo(); return; } if (mod && key === 's') { e.preventDefault(); keepClip(); toast('Saved. The app also does this by itself.'); return; } if (typed || S.job || mod) return;

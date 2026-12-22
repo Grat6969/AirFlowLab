@@ -18,6 +18,18 @@ export { icon };
 // look: '' quiet, 'go' the one thing to press next, 'line' outlined, 'danger'
 export const button = (label, onclick, { look = '', pic = null, title = null, small = false, id = null, disabled = false, wide = false } = {}) => h('button', { type: 'button', class: [look, small && 'small', wide && 'wide', pic && label && 'has-pic', pic && !label && 'only-pic'].filter(Boolean).join(' '), onclick, title, id, disabled, 'aria-label': label ? null : title }, pic && icon(pic, small ? 16 : 18), label && h('span', {}, label));
 
+// A button that opens a small panel, for a few sliders one wants at hand. Esc or a click anywhere else closes it.
+// beside: finds the element it should not cover (the picture the sliders change)
+export function popButton(label, pic, kids, { id = null, title = null, beside = null } = {}) {
+  const panel = h('div', { class: 'pop', role: 'group', 'aria-label': label, hidden: true }), b = button(label, () => put(panel.hidden), { id, pic, title }), box = h('div', { class: 'pop-box' }, b, panel);
+  const out = (e) => { if (!box.contains(e.target)) put(false); }, esc = (e) => { if (e.key !== 'Escape' || typing()) return; e.stopPropagation(); put(false); b.focus(); }, shut = () => put(false);
+  const put = (on) => {
+    panel.hidden = !on; b.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); const f = on ? 'addEventListener' : 'removeEventListener'; document[f]('pointerdown', out, true); document[f]('keydown', esc, true); window[f]('resize', shut);
+    if (on) { fill(panel, kids(shut)); const r = b.getBoundingClientRect(), v = beside?.()?.getBoundingClientRect(), w = panel.offsetWidth, far = innerWidth - w - 8; panel.style.left = `${v && v.right + 10 < far ? v.right + 10 : Math.max(8, Math.min(far, r.left + r.width / 2 - w / 2))}px`; panel.style.top = `${Math.max(8, Math.min(innerHeight - panel.offsetHeight - 8, r.bottom + 6))}px`; }
+  };
+  b.setAttribute('aria-expanded', 'false'); box.put = put; return box;
+}
+
 // ---------- choosing one of a few ----------
 let names = 0;
 // options: [[value, label, icon?, title?]]
