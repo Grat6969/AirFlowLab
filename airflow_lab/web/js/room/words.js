@@ -40,7 +40,7 @@ export const PART_NAMES = { head: 'Head', torso: 'Body', arms: 'Arms', legs: 'Le
 // how a breeze feels on the skin (m/s at the skin)
 export function feel(v) {
   if (!(v >= 0.1)) return ['Still air', 'you will not feel it', 0];
-  if (v < 0.25) return ['Barely', 'you may just notice it', 1];
+  if (v < 0.25) return ['Faint breeze', 'you may just notice it', 1];
   if (v < 0.6) return ['Light breeze', 'you feel it, pleasantly', 2];
   if (v < 1.2) return ['Clear breeze', 'clearly felt, cools you well', 3];
   return ['Strong wind', 'strong, may feel like too much', 4];

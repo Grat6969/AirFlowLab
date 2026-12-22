@@ -19,7 +19,7 @@
 .view-bar .more { border: 0; margin: 0; position: relative; } .view-bar .more > summary { min-height: 36px; }
 .view-bar .more[open] > .more-body { position: absolute; right: 0; top: 40px; z-index: 5; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .view-bar .more-body input[type=range] { width: 100%; margin: 4px 0 12px; }
-.mini-range { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; } .mini-range input { width: 120px; } .mini-range[hidden] { display: none; }
+.mini-range { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; } .mini-range input { width: 120px; } .mini-range[hidden] { display: none; } @media (max-width: 1400px) { .mini-range span { display: none; } }
 .view-box { position: relative; flex: 1 1 0; min-height: 0; margin: 0 14px; border-radius: 14px; overflow: hidden; background: #12161d; box-shadow: 0 8px 36px rgba(0, 0, 0, .5); }
 .view-box #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; } .view-box #view:active { cursor: grabbing; }
 .view-box #over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

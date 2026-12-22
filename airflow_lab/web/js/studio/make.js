@@ -8,7 +8,7 @@ import { videoLength } from './explain.js';
 import { soundLine } from './soundpage.js';
 import { drawQR } from './qr.js';
 
-const SHAPES = { vertical: ['Tall', 'TikTok, Reels, Shorts', 22, 38], portrait: ['Portrait', 'Instagram feed', 29, 36], square: ['Square', 'Posts anywhere', 32, 32], wide: ['Wide', 'YouTube, TV', 46, 26] }, DETAILS = { auto: 'Let the app choose', draft: 'Rough and fast', good: 'Good', best: 'Very good', max: 'As fine as it gets (slow)' };
+const SHAPES = { vertical: ['Tall', 'TikTok, Reels, Shorts', 22, 38], portrait: ['Portrait', 'Instagram feed', 29, 36], square: ['Square', 'posts anywhere', 32, 32], wide: ['Wide', 'YouTube, TV', 46, 26] }, DETAILS = { auto: 'Let the app choose', draft: 'Rough and fast', good: 'Good', best: 'Very good', max: 'As fine as it gets (slow)' };
 
 export function renderMake(app) {
   const { S } = app, s = S.scene, st = S.settings, setting = (k, v) => { st[k] = v; app.saveSettings(); app.showPlayer(null); app.preview(0); app.renderPanels(); };
