@@ -28,7 +28,7 @@ const back = (app) => h('div', {}, pageHead(app.S.page === 'size' ? 'The room' :
 // ---------- step 1 ----------
 function youLine(app) {
   const p = app.S.scen.person, w = (list, v) => (list.find(x => x[0] === v)?.[1] || v).toLowerCase();
-  return [w(POSTURES, p.posture), w(ACTIVITIES, p.activity), `${w(CLOTHES, p.clothing)} clothes`.replace('nothing clothes', 'no clothes'), p.posture === 'lying' ? w(COVERS, p.cover) : null].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+  return [w(POSTURES, p.posture), w(ACTIVITIES, p.activity), { none: 'no clothes', underwear: 'in underwear' }[p.clothing] || `${w(CLOTHES, p.clothing)} clothes`, p.posture === 'lying' ? w(COVERS, p.cover) : null].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
 }
 function roomPage(app) {
   const S = app.S, R = S.scen.room, fresh = !S.scen.objects.length && !app.known('setup');

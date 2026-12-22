@@ -30,6 +30,11 @@ def test_presets_are_valid():
         assert s["objects"]
 
 
+def test_a_measured_spot_is_a_thing_in_the_room():
+    s, problems = scenario.normalize({"objects": [{"type": "spot", "x": 1, "z": 1.5, "y": 0.9}]})
+    assert not problems and s["objects"][0]["name"] == "Air here" and s["objects"][0]["y"] == 0.9
+
+
 def test_normalize_reports_problems():
     s, problems = scenario.normalize({"room": {"width": 99, "colour": "red"}, "person": {"posture": "flying"},
                                       "objects": [{"type": "box_fan", "setting": "turbo"}, {"type": "rocket"}]})

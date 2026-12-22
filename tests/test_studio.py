@@ -71,9 +71,9 @@ def test_clips_and_settings(app):
 
 
 def test_settings_both_pages_keep(app):
-    s = app.call("/api/studio/settings", {"units": "us", "page": "room", "roomstep": "feel", "roomseen": "welcome,setup", "checked": 1.7e12, "latest": "0.4.0", "hide": "2026-12-20", "mine": 1,
+    s = app.call("/api/studio/settings", {"units": "us", "page": "room", "roomstep": "feel", "roomseen": "welcome,setup", "checked": 1.7e12, "latest": "0.4.0", "hide": "2026-12-20", "mine": 1, "ver": "0.5.0", "roomdots": 1200, "roomsolid": 0.8,
                                           "style": {"font": "impact", "caps": True}, "seen": "studio"})
-    assert s["style"] == {"font": "impact", "caps": True} and s["roomstep"] == "feel" and s["latest"] == "0.4.0" and s["hide"] == "2026-12-20"
+    assert s["style"] == {"font": "impact", "caps": True} and s["roomstep"] == "feel" and s["latest"] == "0.4.0" and s["hide"] == "2026-12-20" and s["ver"] == "0.5.0" and s["roomdots"] == 1200 and s["roomsolid"] == 0.8
     assert app.call("/api/studio/settings", {"units": "metric"})["roomseen"] == "welcome,setup"  # a part leaves the rest alone
     assert "style" not in app.call("/api/studio/settings", {"style": None})  # None forgets the saved look
     assert "style" not in app.call("/api/studio/settings", {"style": {"x": "y" * 30000}})  # too big: not kept

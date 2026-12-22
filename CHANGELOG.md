@@ -1,5 +1,19 @@
 # Changes
 
+## 0.5.0
+
+**Anything you can place now moves with the mouse, on both pages.**
+
+- **Arrows, emoji, circles and name tags.** Add one and it hangs on the mouse until you click where it goes. Drag it later; the yellow dot turns an arrow, makes it longer, or makes the others bigger. It sticks to the spot you put it on, also when that thing moves, turns or grows. A circle dropped near the middle of a thing goes around all of it. A name tag without words says what it is on.
+- **Particles button** right above the picture, on both pages: how many, how solid (and in Clip Studio how big), next to what they change.
+- **My room: drag things in the 3D picture.** Fans, furniture, yourself, and windows, doors and ACs along the walls. The yellow dot turns, the arrow lifts, arrow keys nudge. The air follows when you let go.
+- **My room: Air speed here.** A spot that shows how fast and how warm the air is, live. Click where you want it, drag it around while the air goes on. Saved tests keep its numbers, and Claude can place spots too.
+- **Huge and tiny things fit.** The wind tunnel is now cut to the size of what is in it, down to an ant, and the time shown fits how fast the wind gets past. Outdoors the simulated piece of yard grows with what you put there. The app says so when something is too small for a room full of air to notice.
+- **Library things go where they belong:** lamps hang from the ceiling, clocks, cabinets and sinks go to the wall and follow it when you drag them.
+- **Nothing gets lost.** When a thing's 3D model can't be opened (the library is still downloading, a file is missing), it stays in the clip and comes back when it can, instead of being dropped at the next change.
+- After an update the app offers to show what is new. Also under Help > Updates.
+- Fixed: messages at the bottom covered the buttons, the °F and °C buttons in My style were cut off, long lines in My room ended in dots.
+
 ## 0.4.0
 
 **Easier, and about 3,000 more things to put in a clip.**

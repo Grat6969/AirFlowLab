@@ -2,6 +2,7 @@
 // banner when there is one, and windows that follow AirflowLab into the new version by
 // themselves instead of going stale (the server gets a new token each time it starts).
 import { h, button, toast, icon } from './ui.js';
+import { NEWS, showNews } from './news.js';
 
 export const VERSION = document.querySelector('meta[name=app-version]')?.content || '';
 const TOKEN = document.querySelector('meta[name=app-token]')?.content || '';
@@ -97,9 +98,10 @@ export function restarted(status, error) {
   return true;
 }
 
-function afterReload() {
-  const raw = sessionStorage.getItem(NOTE); if (!raw) return;
-  sessionStorage.removeItem(NOTE);
-  let n = {}; try { n = JSON.parse(raw) || {}; } catch { /* old note */ }
-  setTimeout(() => toast(n.from && n.from !== VERSION ? `Updated to version ${VERSION}. This window reloaded to show it.` : 'AirflowLab restarted, so this window reloaded.', { ms: 8000 }), 600);
+// A note after the window reloaded, and the first time a new version runs (however it got here).
+async function afterReload() {
+  const raw = sessionStorage.getItem(NOTE); sessionStorage.removeItem(NOTE); let n = {}; try { n = JSON.parse(raw) || {}; } catch { /* old note */ }
+  const s = settings || await call('GET', '/api/studio/settings').catch(() => ({})), old = n.from || s.ver || (s.seen || s.roomseen ? 'older' : ''); if (s.ver !== VERSION) remember({ ver: VERSION });
+  const fresh = old && old !== VERSION; if (!fresh && !raw) return;
+  setTimeout(() => toast(fresh ? `This is version ${VERSION} now.` : 'AirflowLab restarted, so this window reloaded.', { ms: fresh ? 15000 : 8000, action: fresh && NEWS[0][0] === VERSION ? ['What is new?', showNews] : null }), 600);
 }

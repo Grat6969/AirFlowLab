@@ -138,7 +138,7 @@ jobs:
 
           Windows may say "Windows protected your PC" (the installer isn't signed): click **More info**, then **Run anyway**.
 
-          Already have AirflowLab? Press **Check for updates** on its About tab, or run the new installer over the top. Your rooms and results are kept.
+          Already have AirflowLab? Press **Update now** in the bar at its top (or Help > Updates), or run the new installer over the top. Your rooms and results are kept.
           "@
           $notes = ($notes -split "`n" | ForEach-Object { $_.Trim() }) -join "`n"
           # what's new, from CHANGELOG.md

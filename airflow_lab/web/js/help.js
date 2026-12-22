@@ -3,6 +3,7 @@
 
 import { h, fill, button, icon, dialog, toast, copyText, more, closeDialogs } from './ui.js';
 import { update } from './updates.js';
+import { newsPart } from './news.js';
 
 // ---------- Claude ----------
 function claudePart(api, { exportable = true, room = null } = {}) {
@@ -15,7 +16,7 @@ async function saveFile() { const token = document.querySelector('meta[name=app-
 // ---------- updates ----------
 function updatePart(api, gpu) {
   const ver = document.querySelector('meta[name=app-version]').content, box = h('div', { class: 'status-box' }), check = async () => { box.textContent = 'Looking…'; try { const r = await api('GET', '/api/update/check'); if (r.error) { box.textContent = 'Could not look for updates. Is this PC online?'; return; } if (!r.available) { box.textContent = `You have the newest version (${r.current}).`; return; } fill(box, `Version ${r.latest} is out, you have ${r.current}. `, r.can_update ? button('Update now', () => { closeDialogs(); update(r.latest); }, { look: 'go' }) : r.reason); } catch (e) { box.textContent = e.message; } };
-  return [h('p', {}, `This is AirflowLab ${ver}.`), button('Look for updates', check, { pic: 'redo', id: 'btnUpdate' }), box, gpu ? h('p', { class: 'hint' }, `Graphics card: ${gpu}`) : null];
+  return [h('p', {}, `This is AirflowLab ${ver}.`), button('Look for updates', check, { pic: 'redo', id: 'btnUpdate' }), box, newsPart(), gpu ? h('p', { class: 'hint' }, `Graphics card: ${gpu}`) : null];
 }
 
 // asks: [[question, answer (text or elements), show: function or null]]; words: [[word, meaning]]; parts: [[title, icon, content function]]
