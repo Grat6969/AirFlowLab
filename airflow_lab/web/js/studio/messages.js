@@ -4,9 +4,9 @@
 
 import { THINGS } from './things.js';
 import { SPOT, sideOf } from './scene.js';
-import { lenText, tempText } from '../units.js';
+import { lenText, tempText, timeText } from '../units.js';
 import { allThings, inSentence, labelOf, sameVersions, starOf, versionName } from './explain.js';
-import { outside, resizeRoom, pullIn, boxes, freeSpot } from './placing.js';
+import { outside, resizeRoom, pullIn, boxes, freeSpot, windTime, yardFor } from './placing.js';
 
 const list = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a[a.length - 1]}`);
 const byId = (s, id) => allThings(s).find(t => t.id === id);
@@ -24,6 +24,8 @@ export function advice({ scene: s, models, D, sides, cells }) {
     const t = byId(s, q.id), n = inSentence(t), L = Math.max(q.size[0], q.size[2]), tall = q.size[1] > s.place.size[1] + 0.02; if (q.big) say(tall && L <= Math.max(s.place.size[0], s.place.size[2]) ? `The ${n} is ${lenText(q.size[1], u)} tall and the ceiling is at ${lenText(s.place.size[1], u)}.` : `The ${n} is ${lenText(L, u)} long. This room is only ${size(s.place.size)}.`, [['Make the room bigger', (app) => app.edit((z) => { [0, 2, 1].forEach(a => { const need = q.size[a] + (a === 1 ? 0.4 : 1.6); if (z.place.size[a] < need) resizeRoom(z, a, +need.toFixed(2), models); }); settle(z, q.id, models); })], ['Shrink it to fit', (app) => { const k = Math.min(...[0, 1, 2].map(a => (a === 1 ? 0.92 : 0.85) * s.place.size[a] / q.size[a])); app.edit((z) => { const r = byId(z, q.id); r.size = +(r.size * k).toFixed(3); settle(z, q.id, models); }); }]]);
     else say(`The ${n} sticks out of the room.`, [['Pull it in', (app) => app.edit((z) => settle(z, q.id, models))]]);
   }
+  { const yard = yardFor(s, models); if (yard) say('Part of what stands here is outside the piece of air that is worked out.', [['Make the place bigger', (app) => app.edit((z) => { z.place.size = yard; })]]); }
+  { const t = windTime(s, models); if (t) say(s.time.run > t ? `The wind is past something this small in no time, so ${timeText(s.time.run)} of it is only a blur.` : `${timeText(s.time.run)} is too short for the wind to get past something this big.`, [[s.time.run > t ? 'Slow it down' : 'Give it more time', (app) => app.edit((z) => { z.time.run = t; })]], true); }
   if (sameVersions(s)) say(`${s.sides.length === 2 ? 'Both' : `All ${s.sides.length}`} versions are the same, so there is nothing to compare.`, [['Show just one', (app) => app.edit((z) => { z.sides = [{ ...z.sides[0], label: '' }]; })], ['Make one different', (app) => { app.S.side = s.sides.length - 1; app.step('change', 'compare'); }]]);
   else if (all.length && !alive(s)) say(room ? 'Nothing in here moves the air yet. A fan, an AC, a heater or an open window would.' : 'There is no wind and nothing warm, so the air stands still.', [room ? ['Add a fan', (app) => { app.S.swap = null; app.addThing('pedfan'); }] : ['Make some wind', (app) => app.edit((z) => { z.place.wind = 6.7; })], ['Add something', (app) => { app.S.swap = null; app.addSomething(); }]]);
 
@@ -39,8 +41,11 @@ export function advice({ scene: s, models, D, sides, cells }) {
   }
   if (room && s.place.openings.length && Math.abs(s.place.outside - s.place.air) < 0.6 && !all.some(t => airy(t).some(e => e.push))) say(`It is ${tempText(s.place.outside, u)} inside and outside, so hardly any air will go through the ${s.place.openings[0].kind}.`, [['Make it cold outside', (app) => app.edit((z) => { z.place.outside = +(z.place.air - 11.1).toFixed(1); })], ['Set it myself', (app) => app.step('change', 'place')]], true);
 
+  // so small that not one cell of air is in its way
+  if (sides?.length && (room || s.place.size)) { const dx = Math.max(...sides.map(q => Math.cbrt(q.dims[0] * q.dims[1] * q.dims[2] / cells))), seen = new Set(); for (const m of boxes(s, models)) for (const [id, q] of m) { const long = Math.max(...q.hi.map((v, a) => v - q.lo[a])); if (seen.has(id) || long > 1.6 * dx || q.t.heat || smokes(q.t) || airy(q.t).length) continue; seen.add(id); say(`The ${inSentence(q.t)} is only ${lenText(long, u)} long. ${room ? 'A whole room of air' : 'This much air'} doesn't notice that.`, [['Make it giant', (app) => app.edit((z) => { const r = byId(z, id); r.size = +Math.min(100, r.size * 1.3 / long).toFixed(2); })]], true); } }
+
   // how fine the air is: the app picks that by itself, so this only shows when someone chose a low setting or the place is huge
-  if (sides && D?.sides.length === sides.length) sides.forEach((q, k) => { const b = D.sides[k].b, dx = Math.cbrt(b.dims[0] * b.dims[1] * b.dims[2] / cells), own = s.detail === 'auto' ? [] : [['Let the app choose', (app) => app.edit((z) => { z.detail = 'auto'; })]]; if (q.front && Math.sqrt(q.front) < 12 * dx) say(`This is small for such a big place${where(k)}, so the number will be rough.`, own); if (q.gaps.some(g => g < 3.9 * dx)) say(`The opening is small for a place this big${where(k)}, so the air through it will be rough.`, own); });
+  if (sides && D?.sides.length === sides.length) sides.forEach((q, k) => { const b = D.sides[k].b, dx = Math.cbrt(b.dims[0] * b.dims[1] * b.dims[2] / cells), own = s.detail === 'auto' ? [] : [['Let the app choose', (app) => app.edit((z) => { z.detail = 'auto'; })]]; if (q.front && Math.sqrt(q.front) < 12 * dx) say(own.length ? `This is small for such a big place${where(k)}, so the number will be rough.` : `Something this thin is hard to measure${where(k)}, so take the number as a rough one.`, own, !own.length); if (q.gaps.some(g => g < 3.9 * dx)) say(`The opening is small for a place this big${where(k)}, so the air through it will be rough.`, own); });
   return out;
 }
 // Put a thing back inside the room, and everyone sitting on it along with it.

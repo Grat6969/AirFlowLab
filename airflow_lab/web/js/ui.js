@@ -136,7 +136,7 @@ addEventListener('keydown', (e) => {
 let toastBox = null, toastTimer = 0;
 export function toast(message, { action = null, ms = null } = {}) {
   toastBox?.remove(); clearTimeout(toastTimer); const gone = () => { toastBox?.remove(); toastBox = null; };
-  toastBox = h('div', { class: 'toast', role: 'status' }, h('span', {}, message), action && h('button', { type: 'button', onclick: () => { gone(); action[1](); } }, action[0])); document.body.append(toastBox); toastTimer = setTimeout(gone, ms ?? (action ? 9000 : 3200));
+  toastBox = h('div', { class: 'toast', role: 'status' }, h('span', {}, message), action && h('button', { type: 'button', onclick: () => { gone(); action[1](); } }, action[0])); document.body.append(toastBox); const bars = dialogOpen() ? [] : [...document.querySelectorAll('#warnings, #runBar, #runLine')].map(e => e.getBoundingClientRect()).filter(r => r.height > 4), top = Math.min(...bars.map(r => r.top)); if (Number.isFinite(top) && top > innerHeight / 2) { toastBox.style.bottom = `${innerHeight - top + 10}px`; const m = bars[0]; toastBox.style.left = `${m.left + m.width / 2}px`; } toastTimer = setTimeout(gone, ms ?? (action ? 9000 : 3200));
 }
 export const copyText = async (t, say = 'Copied') => { try { await navigator.clipboard.writeText(t); } catch { const a = h('textarea', { value: t }); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } if (say) toast(say); };
 export const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !['range', 'checkbox', 'color', 'button'].includes(document.activeElement.type);

@@ -17,8 +17,9 @@ export const TYPES = {  // [name, one line, icon, group]
   heat_source: ['Something warm', 'A gaming PC, TV, lamp or heater', 'flame', 'warm'],
   box: ['Furniture', 'Bed, desk, dresser, couch', 'bed', 'furniture'],
   person: ['Another person', 'Someone else in the room', 'person', 'people'],
+  spot: ['Air speed here', 'How fast and how warm the air is at one spot. Put it anywhere', 'target', 'measure'],
 };
-export const GROUPS = [['fans', 'Fans'], ['cold', 'Air conditioning'], ['openings', 'Windows and doors'], ['warm', 'Things that give off heat'], ['furniture', 'Furniture'], ['people', 'People']];
+export const GROUPS = [['fans', 'Fans'], ['cold', 'Air conditioning'], ['openings', 'Windows and doors'], ['warm', 'Things that give off heat'], ['furniture', 'Furniture'], ['people', 'People'], ['measure', 'Measure the air']];
 export const typeName = (o) => TYPES[o.type]?.[0] || o.type;
 export const thingName = (o) => (o.type === 'box' ? (o.name && o.name !== 'Furniture' ? o.name : KINDS[o.kind] || 'Furniture') : o.name || typeName(o));
 

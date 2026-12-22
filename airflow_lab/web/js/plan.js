@@ -59,6 +59,8 @@ export class Plan {
         out.push({ id: o.id, o, shape: 'rect', c: [o.x, o.z], h: [o.width / 2, o.depth / 2], yaw: o.yaw, color: COL.heat, fill: '#5a3018', rot: true });
       } else if (o.type === 'person') {
         out.push(personShape(o, o.id));
+      } else if (o.type === 'spot') {
+        out.push({ id: o.id, o, shape: 'circle', spot: true, c: [o.x, o.z], r: 0.08, color: '#ffcf3f' });
       } else if (o.type === 'portable_ac') {
         out.push({ id: o.id, o, shape: 'rect', c: [o.x, o.z], h: [0.22, 0.18], yaw: o.yaw, color: COL.ac, fill: '#1c3c48', rot: true, arrow: true });
       } else {
@@ -93,7 +95,7 @@ export class Plan {
 
     const items = this.items();
     // draw furniture first, then the rest, people last
-    const order = (it) => (it.o?.type === 'box' ? 0 : it.dashed ? 3 : it.person ? 2 : 1);
+    const order = (it) => (it.o?.type === 'box' ? 0 : it.dashed ? 3 : it.spot ? 4 : it.person ? 2 : 1);
     for (const it of [...items].sort((a, b) => order(a) - order(b))) this.drawItem(ctx, g, it, it.id === this.sel);
   }
 
@@ -188,7 +190,7 @@ export class Plan {
       const h = this.handlePos(selIt);
       if (Math.hypot(wx - h[0], wz - h[1]) < tol * 1.4) return { it: selIt, handle: true };
     }
-    const order = (it) => (it.person ? 0 : it.o?.type === 'box' ? 3 : it.dashed ? 2 : 1);
+    const order = (it) => (it.spot ? -1 : it.person ? 0 : it.o?.type === 'box' ? 3 : it.dashed ? 2 : 1);
     for (const it of [...items].sort((a, b) => order(a) - order(b))) {
       if (it.shape === 'seg') {
         const yaw = wallYaw(it.wall) * Math.PI / 180, n = [Math.sin(yaw), Math.cos(yaw)];

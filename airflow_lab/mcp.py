@@ -106,6 +106,8 @@ Result fields (for "you"): wettedness (share of skin that must be wet to shed he
 0.35-0.5 sweaty, >0.5 very sweaty, >=1 overheating), metabolic_w (heat made), cooling_capacity_w (most the room can
 take away), heat_removed_w, convection_w, radiation_w, breathing_w, sweat_needed_w, sweat_capacity_w,
 air_speed_at_skin, air_temp_at_skin, parts (head/torso/arms/legs). Lower wettedness = better.
+To know the air at a place, add an object of type spot (x, z, y in metres, name): the result then has "spots" with the
+air speed (m/s) and temperature (°C) there, and the user sees them live in the app.
 
 Tips: simulations take about 20 s to a few minutes of wall time depending on quality (fast|balanced|detailed|ultra)
 and the user's GPU. Compare setups by running each with a clear label, then compare_results. A run only reflects
@@ -162,7 +164,7 @@ def _result_text(r: dict) -> str:
     y = r.get("you") or {}
     keep = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in y.items() if k != "parts"}
     keep["parts"] = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in p.items()} for p in y.get("parts") or []]
-    out = {"id": r.get("id"), "label": r.get("label"), "you": keep, "others": r.get("others"), "room": r.get("room"),
+    out = {"id": r.get("id"), "label": r.get("label"), "you": keep, "others": r.get("others"), "room": r.get("room"), "spots": r.get("spots") or [],
            "sim": {k: r.get(k) for k in ("sim_seconds", "averaged_seconds", "quality", "cell_size", "cells", "gpu", "wall_seconds")},
            "warnings": r.get("warnings")}
     return json.dumps(out, indent=1, default=str)

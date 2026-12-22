@@ -4,10 +4,10 @@
 
 import { normalizeScenario, buildGrid, cellSizeFor, fanSpeed } from './scenario.js';
 import { initGPU, Solver, maxCellsFor } from './solver.js';
-import { View } from './render.js';
+import { View, MAX_DOTS, DOTS, SOLID } from './render.js';
 import { Plan } from './plan.js';
 import { bodyParams, heatBalance, partAirFrom, averageBalances } from './comfort.js';
-import { $, h, fill, button, toggle, seg, icon, toast, typing, dialogOpen, more, rememberIn } from './ui.js';
+import { $, h, fill, button, toggle, seg, slider, icon, toast, typing, dialogOpen, more, rememberIn, popButton } from './ui.js';
 import { tempText, speedText, lenText } from './units.js';
 import { startUpdates, restarted } from './updates.js';
 import { renderLeft, fillAnswer, READY_AT } from './room/panels.js';
@@ -15,6 +15,7 @@ import { renderRight, placeNew } from './room/things.js';
 import { welcome, openHelp } from './room/guide.js';
 import { setupBedroom } from './room/setup.js';
 import { spotBusy, stopSpots } from './room/spot.js';
+import { RoomMouse } from './room/mouse.js';
 
 const TOKEN = document.querySelector('meta[name=app-token]').content;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -39,6 +40,7 @@ const S = {
   cat: null, scen: null, gpu: null, solver: null, view: null, plan: null, grid: null,
   running: true, batch: 8, sel: null, rev: 0, saveTimer: null, measure: null, results: [], compareSel: new Set(),
   live: null, liveRoom: null, lastSample: 0, sampling: false, rate: 0, warnings: [],
+  spotNow: {}, mouse: null, airKey: '',  // spotNow: what the air does at each measured spot, by its id; airKey: the room the air was worked out for
   settings: { seen: '', roomseen: '', more: '' }, units: 'us', step: 'room', page: null, hist: [], at: -1, presets: [], spot: null,
   layers: { y: 0.45, x: 0.5, z: 0.5, floor: true, side: false, front: false },
 };
@@ -70,6 +72,8 @@ async function start() {
   }
   S.gpu.device.lost.then((info) => showFatal([h('h2', {}, 'The graphics card took a break'), h('p', {}, 'That often happens when its driver updates or a game takes over. Your room is saved.'), h('p', { class: 'hint' }, info.message || ''), button('Start again', () => location.reload(), { look: 'go' })]));
   S.view = new View(S.gpu, $('#view'));
+  Object.assign(S.view.opts, { dots: S.settings.roomdots ?? DOTS, solid: S.settings.roomsolid ?? SOLID });
+  S.mouse = new RoomMouse(app, S.view, $('#over'));  // before the camera, so that a drag on a thing is not a drag of the camera
   S.view.bindControls();
   rebuild();
   S.view.setView('corner');
@@ -97,6 +101,7 @@ function rebuild() {
   }
   $('#fatal').classList.remove('on');
   S.view.attach(S.solver, scen);
+  S.airKey = airOf(scen); S.spotNow = {}; placeSpots();
   const temps = [scen.room.air_temp, scen.room.wall_temp, ...scen.objects.filter(o => o.temp != null).map(o => o.temp), ...scen.objects.filter(o => o.outdoor_temp != null).map(o => o.outdoor_temp)];
   S.view.opts.tMin = Math.floor(Math.min(...temps) - 0.5);
   S.view.opts.tMax = Math.ceil(Math.max(scen.room.air_temp + 4, Math.max(...temps) + 1));
@@ -108,6 +113,12 @@ function rebuild() {
   S.live = null; S.liveRoom = null; S.batch = 4; S.lastSample = 0;
   renderLive();
 }
+
+// The room as far as the air is concerned: without names and measured spots. When this stays the same the air simply goes on.
+const airOf = (s) => JSON.stringify({ ...s, name: '', objects: s.objects.filter(o => o.type !== 'spot').map(({ name, ...o }) => o) });
+const spotsOf = (s) => s.objects.filter(o => o.type === 'spot');
+function placeSpots() { const list = spotsOf(S.scen); S.solver?.setSpots(list.map(o => ({ id: o.id, at: [o.x, o.y, o.z] }))); for (const id of Object.keys(S.spotNow)) if (!list.some(o => o.id === id)) delete S.spotNow[id]; }
+function spotMoved(id = S.sel) { delete S.spotNow[id]; placeSpots(); }
 
 // ---------------------------------------------------------------- main loop
 let lastFrame = performance.now();
@@ -123,6 +134,7 @@ async function frame() {
         sv.step(steps);
       }
       S.view.draw(steps);
+      S.mouse?.tick();
       const t0 = performance.now();
       await S.gpu.device.queue.onSubmittedWorkDone();
       const ms = Math.max(1, performance.now() - t0);
@@ -145,7 +157,7 @@ async function frame() {
 async function takeSample(sv) {
   const got = await sv.sample();
   if (!got || sv !== S.solver) return;
-  const { data, time } = got;
+  const { data, time, spots } = got;
   const g = sv.grid;
   const you = heatBalance(g.bodies[0], partAirFrom(data, sv.bodySlices[0], g, 0), S.scen.room, S.cat);
   // room: mean temperature and air speed, fastest air
@@ -160,6 +172,12 @@ async function takeSample(sv) {
   S.live.hist.push(you); if (S.live.hist.length > 12) S.live.hist.shift();
   S.live.you = averageBalances(S.live.hist);
   S.liveRoom = { mean_temp: mix(S.liveRoom?.mean_temp, room.mean_temp), mean_speed: mix(S.liveRoom?.mean_speed, room.mean_speed), max_speed: mix(S.liveRoom?.max_speed, room.max_speed) };
+  for (const { id, from, to } of spots) {  // the measured spots, over about a second and a half of air
+    let v = 0, t = 0, k = 0; for (let i = from; i < to; i++) if (isFinite(data[4 * i]) && isFinite(data[4 * i + 1])) { v += data[4 * i]; t += data[4 * i + 1]; k++; } if (!k || !S.scen.objects.some(o => o.id === id)) continue;
+    const old = S.spotNow[id], b = old ? 1 - Math.exp(-Math.max(time - old.time, 0) / 1.5) : 1, raw = { speed: v / k, temp: t / k }; S.spotNow[id] = { time, speed: old ? old.speed + b * (raw.speed - old.speed) : raw.speed, temp: old ? old.temp + b * (raw.temp - old.temp) : raw.temp };
+    if (S.measure?.solver === sv && time >= S.measure.seconds - S.measure.average) (S.measure.spots[id] ||= []).push(raw);
+  }
+  if (spots.length) renderRight(app, { valuesOnly: true });
   const m = S.measure;
   if (m && m.solver === sv) {
     if (time >= m.seconds - m.average) {
@@ -177,7 +195,7 @@ function startMeasure({ seconds = 40, average, label, job = null, onDone = null,
   if (!S.solver) return false;
   S.solver.reset();
   S.live = null; S.liveRoom = null;
-  S.measure = { solver: S.solver, seconds, average: Math.min(average ?? Math.min(15, seconds / 3), seconds), label, job, onDone, onStop, you: [], rooms: [], others: [], started: performance.now(), lastProgress: 0 };
+  S.measure = { solver: S.solver, seconds, average: Math.min(average ?? Math.min(15, seconds / 3), seconds), label, job, onDone, onStop, you: [], rooms: [], others: [], spots: {}, started: performance.now(), lastProgress: 0 };
   S.running = true;
   renderRunLine();
   return true;
@@ -201,7 +219,7 @@ async function finishMeasure() {
     label: m.label || S.scen.name, created: Date.now() / 1000, scenario: clone(S.scen),
     sim_seconds: sv.time, averaged_seconds: m.average, quality: S.scen.sim.quality, cell_size: sv.grid.dx, cells: sv.grid.n,
     grid: [sv.grid.nx, sv.grid.ny, sv.grid.nz], gpu: S.gpu.name, wall_seconds: (performance.now() - m.started) / 1000,
-    you, others, room: { mean_temp: avgRoom('mean_temp'), mean_speed: avgRoom('mean_speed'), max_speed: avgRoom('max_speed') },
+    you, others, spots: spotsOf(S.scen).filter(o => m.spots[o.id]?.length).map(o => ({ name: o.name, x: o.x, y: o.y, z: o.z, ...Object.fromEntries(['speed', 'temp'].map(k => [k, m.spots[o.id].reduce((a, r) => a + r[k], 0) / m.spots[o.id].length])) })), room: { mean_temp: avgRoom('mean_temp'), mean_speed: avgRoom('mean_speed'), max_speed: avgRoom('max_speed') },
     warnings: sv.grid.warnings, model: { effective_viscosity: sv.effNu, time_step: sv.dt },
   };
   renderRunLine();
@@ -259,9 +277,11 @@ async function runJob(job) {
 // ---------------------------------------------------------------- the room: changes, history, saving
 // Every change goes through here: checked, drawn, saved after a moment, and kept for Undo.
 function changed(from, { keep = true } = {}) {
+  S.scen = normalizeScenario(S.scen, S.cat); if (S.solver && S.airKey === airOf(S.scen)) {  // only a name or a measured spot: the air goes on
+    if (keep) remember(); S.plan.set(S.scen); S.view?.putBack(); placeSpots(); renderPanels(); S.mouse?.draw(); save(); return;
+  }
   if (S.measure && !S.measure.job && !S.spot?.running && from !== 'spot') { cancelMeasure('the room was edited'); toast('Stopped the test: the room changed. Start it again when the room is ready.'); }
   if (spotBusy() && from !== 'spot') stopSpots(app, 'the room was changed');
-  S.scen = normalizeScenario(S.scen, S.cat);
   if (keep) remember();
   S.plan.set(S.scen);
   renderPanels();
@@ -283,11 +303,11 @@ function remember() {  // one step of Undo; the same room twice in a row counts 
 }
 function goTo(at) {
   if (at < 0 || at >= S.hist.length) return;
-  if (S.measure && !S.measure.job) cancelMeasure('undo');
-  if (spotBusy()) stopSpots(app, 'undo');
-  S.at = at; S.scen = normalizeScenario(JSON.parse(S.hist[at]), S.cat);
+  const scen = normalizeScenario(JSON.parse(S.hist[at]), S.cat), same = S.solver && S.airKey === airOf(scen);
+  if (!same) { if (S.measure && !S.measure.job) cancelMeasure('undo'); if (spotBusy()) stopSpots(app, 'undo'); }
+  S.at = at; S.scen = scen;
   if (S.sel && S.sel !== '__you' && !S.scen.objects.some(o => o.id === S.sel)) S.sel = null;
-  S.plan.select(S.sel); S.plan.set(S.scen); renderPanels(); rebuild(); save(); renderUndo();
+  S.plan.select(S.sel); S.plan.set(S.scen); renderPanels(); if (same) { placeSpots(); S.mouse?.draw(); } else rebuild(); save(); renderUndo();
 }
 const undo = () => goTo(S.at - 1), redo = () => goTo(S.at + 1);
 function renderUndo() { const u = $('#btnUndo'), r = $('#btnRedo'); if (u) u.disabled = S.at <= 0; if (r) r.disabled = S.at >= S.hist.length - 1; }
@@ -317,6 +337,7 @@ function add(type, opts = {}) {
   const o = placeNew(app, type, opts);
   S.scen.objects.push(o); S.sel = o.id; S.plan.select(o.id);
   changed('add');
+  if (type === 'spot') S.mouse?.carry(o.id, true);  // it hangs on the mouse until it is put somewhere
   return o;
 }
 
@@ -353,11 +374,20 @@ function buildChrome() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     if (e.target.closest?.('button, input, select, textarea, a')) return;
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (way && S.sel) { e.preventDefault(); nudge(way, e.shiftKey ? 0.25 : 0.05); return; }
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.sel !== '__you') remove();
     if (e.key === 'Escape' && S.sel) { S.sel = null; S.plan.select(null); renderRight(app); }
   });
 }
+
+// arrow keys: what is picked, a little to the side or to the back and front
+function nudge([x, z], by) {
+  const R = S.scen.room, o = S.sel === '__you' ? S.scen.person : S.scen.objects.find(q => q.id === S.sel), at = (v, max) => Math.round(Math.min(max - 0.05, Math.max(0.05, v)) * 100) / 100; if (!o || S.measure) return;
+  if (o.wall) o.along = at(o.along + (o.wall === 'left' || o.wall === 'right' ? z : x) * by, o.wall === 'left' || o.wall === 'right' ? R.depth : R.width); else { o.x = at(o.x + x * by, R.width); o.z = at(o.z + z * by, R.depth); }
+  if (o.type === 'spot') spotMoved(); S.plan.draw(); S.mouse?.draw(); clearTimeout(nudge.timer); nudge.timer = setTimeout(() => changed('keys'), 450);  // the air starts again once the keys rest
+}
+const hint = (t) => { const e = $('#hint'); e.textContent = t; e.classList.toggle('carry', !!t && !!S.mouse?.drag?.sticky); };
 
 // the bar over the 3D picture: what to show and from where
 function renderViewBar() {
@@ -367,7 +397,10 @@ function renderViewBar() {
   hgt.hidden = !L.floor;
   fill($('#viewBar'),
     seg([['speed', 'Wind', 'air', 'Color the air by how fast it moves'], ['temp', 'Warmth', 'heat', 'Color the air by how warm it is']], 'speed', (m) => { if (v()) { v().opts.mode = m; renderLegend(); } }, { label: 'What the colors show' }),
-    toggle('Moving dots', true, (on) => { if (v()) v().opts.particles = on; }),
+    popButton('Particles', 'dots', () => { const o = v()?.opts || { dots: DOTS, solid: SOLID }, neat = (n) => (n < 50 ? 0 : n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 100) * 100), keep = () => saveSettings({ roomdots: o.dots, roomsolid: o.solid }); return [
+      slider({ label: 'How many', value: o.dots, min: 0, max: MAX_DOTS, curve: 2.5, kind: 'count', show: (n) => neat(n).toLocaleString('en-US'), ends: ['none', 'a storm of them'], set: (n, soft) => { o.dots = neat(n); if (!soft) keep(); } }),
+      slider({ label: 'How solid', value: o.solid, min: 0, max: 1, step: 0.01, kind: 'percent', ends: ['see-through', 'solid'], set: (n, soft) => { o.solid = n; if (!soft) keep(); } }),
+      h('p', { class: 'hint' }, 'The particles go along with the air. They only show it: more or fewer of them changes nothing about the air.')]; }, { id: 'btnDots', title: 'How many particles show the air, and how solid they are', beside: () => $('.view-box') }),
     layer, hgt,
     seg([['corner', 'Corner', null, 'Look from a corner'], ['top', 'Above', null, 'Look from above'], ['front', 'Front', null, 'Look from the front'], ['side', 'Side', null, 'Look from the side']], 'corner', (c) => v()?.setView(c), { label: 'Look from' }),
     button('', snap, { pic: 'camera', title: 'Save this picture' }),
@@ -434,8 +467,8 @@ function renderLive() { if (S.step === 'feel') fillAnswer(app); if (S.spot) rend
 // ---------------------------------------------------------------- everything the panels may use
 const app = {
   S, api, api2, report, clone, undo, redo, step, changed, renamed, setRoom, select, remove, add, known, saw, saveSettings, renderPanels, renderAll, renderRunLine, renderLegend, rebuild,
-  startMeasure, cancelMeasure, refreshSaved, units: () => S.units, len: (m) => lenText(m, S.units), temp: (c, d = 0) => tempText(c, S.units, d), speed: (v) => speedText(v, S.units),
-  get view() { return S.view; }, setUnits, startOver, togglePause,
+  startMeasure, cancelMeasure, refreshSaved, hint, spotMoved, units: () => S.units, len: (m) => lenText(m, S.units), temp: (c, d = 0) => tempText(c, S.units, d), speed: (v) => speedText(v, S.units),
+  get view() { return S.view; }, get mouse() { return S.mouse; }, setUnits, startOver, togglePause,
 };
 window.room = app;
 window.__airflow = S; // for tests

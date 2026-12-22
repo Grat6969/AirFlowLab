@@ -18,7 +18,7 @@ export const speedText = (v, units = 'us') => { const s = units === 'us' ? v * M
 export const degText = (d) => `${Math.round(d)}°`;
 // 75 -> "1 min 15 s", 3600 -> "1 hour"
 export function timeText(s) {
-  if (s < 1) return `${trim(s, 2)} s`; if (s < 10) return `${trim(s, 1)} s`; if (s < 60) return `${Math.round(s)} s`;
+  if (s < 0.1) return `${+s.toPrecision(2)} s`; if (s < 1) return `${trim(s, 2)} s`; if (s < 10) return `${trim(s, 1)} s`; if (s < 60) return `${Math.round(s)} s`;
   if (s < 3600) { const m = Math.floor(s / 60 + 1e-6), r = Math.round(s - 60 * m); return m < 10 && r ? `${m} min ${r} s` : `${Math.round(s / 60)} min`; }
   const h = s / 3600; return `${trim(h, 1)} hour${Math.abs(h - 1) < 0.05 ? '' : 's'}`;
 }

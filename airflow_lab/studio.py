@@ -31,7 +31,7 @@ KINDS = {"mp4": "video/mp4", "jpg": "image/jpeg"}
 SETTINGS = {"handle": str, "tags": str, "units": str, "format": str, "fps": (int, float), "rate": (int, float), "live": (int, float), "big": (int, float),
             "music": (int, float), "voice": (int, float), "wind": (int, float), "chime": (int, float),
             "more": str, "seen": str, "last": str, "page": str, "mine": (int, float), "dots": (int, float),
-            "checked": (int, float), "latest": str, "hide": str, "roomseen": str, "roomstep": str}  # checked/latest/hide: the daily look for updates and the day its banner was closed; roomseen/roomstep: the same as seen and the step, for My room; more: which "More options" are open; seen: what was explained once; last: the clip to open next time; mine: use the saved style on new clips
+            "checked": (int, float), "latest": str, "hide": str, "roomseen": str, "roomstep": str, "roomdots": (int, float), "roomsolid": (int, float)}  # roomdots/roomsolid: how many particles My room shows and how solid they are; checked/latest/hide: the daily look for updates and the day its banner was closed; roomseen/roomstep: the same as seen and the step, for My room; more: which "More options" are open; seen: what was explained once; last: the clip to open next time; mine: use the saved style on new clips
 MAX_STYLE = 20_000  # characters of "My style"
 MAX_PICTURE = 80_000  # characters of a clip's small picture
 MAX_LOGO = 5_000_000  # bytes

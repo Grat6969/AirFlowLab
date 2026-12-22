@@ -3,7 +3,7 @@
 
 import { $, h, fill, button, seg, cards, toggle, slider, text, more, pageHead, icon, dialog } from '../ui.js';
 import { newId, dirFrom } from '../scenario.js';
-import { TYPES, GROUPS, thingName, typeName, WALLS, WALL_YAW, KINDS, POSTURES, ACTIVITIES, SETTINGS, WATTS } from './words.js';
+import { TYPES, GROUPS, thingName, typeName, WALLS, WALL_YAW, KINDS, POSTURES, ACTIVITIES, SETTINGS, WATTS, feel } from './words.js';
 
 const FLOOR_FANS = ['box_fan', 'pedestal_fan', 'desk_fan', 'tower_fan', 'portable_ac'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -65,6 +65,7 @@ export function placeIn(cat, scen, type, { at = null, wall = null } = {}) {
   const R = scen.room, t = cat.types[type], me = scen.person;
   const o = { id: newId(), type, ...JSON.parse(JSON.stringify(t.defaults)), name: t.defaults.name || TYPES[type]?.[0] || t.label };
   if (type === 'box') o.name = 'Furniture';
+  if (type === 'spot') { const n = scen.objects.filter(q => q.type === 'spot').length; Object.assign(o, { x: r2(R.width / 2), z: r2(R.depth / 2), y: Math.min(1.2, r2(R.height / 2)), name: n ? `Spot ${n + 1}` : o.name }); return o; }
   if (t.mount === 'wall') Object.assign(o, freeWall(scen, o.width ?? o.size ?? 0.8, wall ? [wall] : type === 'door' ? ['front', 'back', 'left', 'right'] : type === 'minisplit' ? ['back', 'left', 'right', 'front'] : ['left', 'right', 'back', 'front']));
   else if (type === 'ceiling_fan') { o.x = r2(R.width / 2); o.z = r2(R.depth / 2); }
   else if (type === 'ceiling_vent') { o.x = r2(R.width / 2); o.z = r2(Math.min(R.depth / 2, 1)); }
@@ -85,6 +86,7 @@ function lineOf(app, o) {
   if (o.type === 'heat_source') return `${Math.round(o.power)} W`;
   if (o.type === 'box') return `${app.len(o.width)} by ${app.len(o.depth)}`;
   if (o.type === 'person') return POSTURES.find(p => p[0] === o.posture)?.[1] || '';
+  if (o.type === 'spot') { const n = app.S.spotNow[o.id]; return n ? `${app.speed(n.speed)}, ${app.temp(n.temp)}` : '...'; }
   return '';
 }
 
@@ -100,7 +102,8 @@ export function renderRight(app, { valuesOnly = false } = {}) {
       h('ul', { class: 'thing-list', id: 'thingList', 'aria-label': 'In the room' },
         li('__you', 'person', 'You', POSTURES.find(p => p[0] === S.scen.person.posture)?.[1] || ''),
         S.scen.objects.map(o => li(o.id, o.type === 'box' && !['bed', 'couch'].includes(o.kind) ? 'cube' : TYPES[o.type]?.[2] || 'cube', thingName(o), lineOf(app, o)))),
-      S.scen.objects.length ? h('p', { class: 'hint' }, 'Click a thing to change it, or drag it on the plan.') : h('p', { class: 'hint' }, 'Nothing in the room yet. Add a fan, a bed, a window or an AC, or use Set up my bedroom on the left.'));
+      S.scen.objects.length ? h('p', { class: 'hint' }, 'Click a thing to change it. Drag it in the picture or on the plan to move it.') : h('p', { class: 'hint' }, 'Nothing in the room yet. Add a fan, a bed, a window or an AC, or use Set up my bedroom on the left.'));
+    { const li = [...$('#thingList').children]; S.scen.objects.forEach((o, i) => { if (o.type === 'spot') box._put.push(() => { const e = li[i + 1]?.querySelector('.t'), now = S.scen.objects.find(q => q.id === o.id); if (e && now) e.textContent = lineOf(app, now); }); }); }
     return;
   }
   fill(box, pageHead(sel === S.scen.person ? 'You' : thingName(sel), () => app.select(null), { up: 'Back to the list' }), sel === S.scen.person ? youPanel(app, box) : inspector(app, sel, box));
@@ -109,8 +112,15 @@ export function renderRight(app, { valuesOnly = false } = {}) {
 // ---------- one thing ----------
 function inspector(app, o, box) {
   const S = app.S, R = S.scen.room, T = S.cat.types[o.type], F = new Set(T.fields), u = app.units(), me = S.scen.person;
-  const put = (k, v, sliding) => { o[k] = v; if (sliding) S.plan.draw(); else app.changed('inspector'); };
+  const put = (k, v, sliding) => { o[k] = v; if (o.type === 'spot') app.spotMoved(o.id); if (sliding) { S.plan.draw(); app.mouse?.draw(); } else app.changed('inspector'); };
   const live = (el, get) => { box._put.push(() => el.put?.(get())); return el; };
+  if (o.type === 'spot') { // what the air does there, live
+    const big = h('b', {}), small = h('span', {}), tell = () => { const n = S.spotNow[o.id]; big.textContent = n ? app.speed(n.speed) : '...'; small.textContent = n ? `${feel(n.speed)[0]}, ${app.temp(n.temp, 1)}` : 'The air needs a moment'; }; tell(); box._put.push(tell);
+    return [h('div', { class: 'reading' }, big, small), h('p', { class: 'hint' }, 'Drag it in the picture to where you want to know it. The arrow lifts it. It shows the last second or two of air.'),
+      live(slider({ label: 'Height off the floor', value: o.y, min: 0, max: R.height - 0.05, kind: 'len', units: u, ends: ['floor', 'ceiling'], set: (v, s) => put('y', v, s) }), () => o.y),
+      more('roomthing', () => [live(slider({ label: 'From the left wall', value: o.x, min: 0, max: R.width, kind: 'len', units: u, set: (v, s) => put('x', v, s) }), () => o.x), live(slider({ label: 'From the back wall', value: o.z, min: 0, max: R.depth, kind: 'len', units: u, set: (v, s) => put('z', v, s) }), () => o.z), text('Name', o.name || '', (v) => { o.name = v.trim() || 'Air here'; app.renamed(); app.mouse?.draw(); }, { max: 40 })], 'More options'),
+      h('div', { class: 'btns' }, button('Move it', () => app.mouse?.carry(o.id), { pic: 'target', title: 'It hangs on the mouse until you click where it goes' }), button('Another one', () => app.add('spot'), { pic: 'plus' }), button('Take out', () => app.remove(o.id), { pic: 'trash' }))];
+  }
   const len = (k, label, min, max, extra = {}) => F.has(k) ? live(slider({ label, value: o[k], min, max, lo: 0.02, hi: 30, kind: 'len', units: u, set: (v, s) => put(k, v, s), ...extra }), () => o[k]) : null;
   const main = [], rest = [];
   // what it does
@@ -155,7 +165,7 @@ function youPanel(app, box) {
   const put = (k, v, sliding) => { p[k] = v; if (sliding) S.plan.draw(); else app.changed('person'); };
   const live = (el, get) => { box._put.push(() => el.put?.(get())); return el; };
   const lying = p.posture === 'lying';
-  return [h('p', { class: 'hint' }, 'Drag yourself on the plan. Drag the white dot to turn.'),
+  return [h('p', { class: 'hint' }, 'Drag yourself in the picture or on the plan. The dot turns you.'),
     h('h3', {}, lying ? 'Your head points to' : 'You face'), seg(WALLS.map(([w, t]) => [WALL_YAW[w], t]), WALLS.map(([w]) => WALL_YAW[w]).includes(p.yaw) ? p.yaw : null, (v) => put('yaw', v), { label: lying ? 'Head toward' : 'Facing', wrap: true }),
     more('roomyou', () => [live(slider({ label: 'From the left wall', value: p.x, min: 0, max: R.width, kind: 'len', units: u, set: (v, s) => put('x', v, s) }), () => p.x), live(slider({ label: 'From the back wall', value: p.z, min: 0, max: R.depth, kind: 'len', units: u, set: (v, s) => put('z', v, s) }), () => p.z),
       live(slider({ label: 'Turned (compass)', value: p.yaw, min: 0, max: 355, step: 5, kind: 'deg', set: (v, s) => put('yaw', v, s) }), () => p.yaw)], 'Exact spot'),
@@ -165,7 +175,7 @@ function youPanel(app, box) {
 // ---------- adding ----------
 export function addDialog(app) {
   const close = dialog('Add something to your room', { wide: true },
-    h('p', { class: 'hint' }, 'Pick one. It goes in a sensible spot, fans already blow at you. Then drag it where you want it.'),
+    h('p', { class: 'hint' }, 'Pick one. It goes in a sensible spot, fans already blow at you. Then drag it where you want it, in the picture or on the plan.'),
     GROUPS.map(([g, title]) => [h('h3', {}, title), h('div', { class: 'cards', style: '--cols:3' }, Object.entries(TYPES).filter(([, t]) => t[3] === g).map(([type, [name, line, pic]]) => h('button', { type: 'button', class: 'card', onclick: () => { close(); app.add(type); } }, h('span', { class: 'card-icon' }, icon(pic, 24)), h('b', {}, name), h('small', {}, line))))]));
 }
 void cards;

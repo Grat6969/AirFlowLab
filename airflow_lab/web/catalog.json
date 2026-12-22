@@ -124,6 +124,11 @@
       "label": "Another person", "category": "person", "mount": "free",
       "defaults": {"x": 1.5, "z": 2.0, "yaw": 180, "posture": "lying", "height": 1.65, "activity": "sleeping", "name": "Partner"},
       "fields": ["name", "x", "z", "yaw", "posture", "height", "activity"]
+    },
+    "spot": {
+      "label": "Air measured here", "category": "measure", "mount": "air",
+      "defaults": {"x": 2.0, "z": 2.0, "y": 1.2, "name": "Air here"},
+      "fields": ["name", "x", "z", "y"]
     }
   },
   "field_info": {

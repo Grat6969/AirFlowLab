@@ -83,6 +83,8 @@ export function shapeOf(id) {
 // What goes into the clip for a library thing; warm things (people, animals, TVs...) bring their heat.
 // No label: its name comes from the library, so it reads right in sentences ("a police car").
 export function thingFor(row) { const t = { what: 'model:@' + row.id }; if (row.y) t.y = row.y; if (row.heat) t.heat = { ...row.heat }; return t; }
+// How it is fixed in real life: 'wall' (a clock, a cabinet), 'ceiling' (a lamp), or null: it just stands there. y: how high its bottom usually is, tall: how high the thing is
+export function mountOf(what) { const r = LIB.byId.get(idOf(what)); if (!r?.y) return null; return { at: r.group === 'lights' && r.y + r.size[1] > 2.3 ? 'ceiling' : 'wall', y: r.y, tall: r.size[1] }; }
 export const nameOf = (what) => LIB.byId.get(idOf(what))?.name || null;
 
 // ---------- credits: the CC BY collections want their name next to the video ----------

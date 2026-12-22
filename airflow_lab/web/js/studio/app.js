@@ -18,7 +18,7 @@ import { captionFor, hashtagsFor, setupNotes } from './post.js';
 import { $, h, fill, button, toggle, dialog, toast, rememberIn, typing, icon, popButton } from '../ui.js';
 import { lenText } from '../units.js';
 import { inSentence, swapWords, allThings, versionName, starOf } from './explain.js';
-import { freeSpot, toWall, aimAt, blows } from './placing.js';
+import { freeSpot, toWall, aimAt, blows, windTime, yardFor } from './placing.js';
 import { advice, plainError } from './messages.js';
 import { renderPick } from './pick.js';
 import { renderChange, particleSliders } from './change.js';
@@ -28,7 +28,7 @@ import { modelDialog } from './model.js';
 import { effectsOf } from './sounds.js';
 import { applyStyle, STICKERS } from './looks.js';
 import { addSomething } from './add.js';
-import { LIB, ensureLibrary, loadLibrary, shapeOf, thingFor, nameOf, idOf, isLibrary, libraryState, getLibrary } from './library.js';
+import { LIB, ensureLibrary, loadLibrary, shapeOf, thingFor, nameOf, idOf, isLibrary, mountOf, libraryState, getLibrary } from './library.js';
 import { openHelp, welcome, tourStudio } from './guide.js';
 import { startUpdates, restarted } from '../updates.js';
 
@@ -56,8 +56,10 @@ const saveSettings = (() => { let t; return () => { clearTimeout(t); t = setTime
 const known = (k) => S.settings.seen.split(',').includes(k), saw = (k) => { if (!known(k)) { S.settings.seen = [...S.settings.seen.split(',').filter(Boolean), k].join(','); saveSettings(); } };
 
 async function open(raw, { id = null, name = null, idea = null, say = '', cls = '' } = {}) {
-  await keepClip(); await loadModelsFor(raw); const { scene, notes } = checkScene(raw, S.models); if (!raw.units && S.settings.units) scene.units = S.settings.units; if (name) scene.name = name; if (!scene.name) scene.name = scene.title; letGo(); S.scene = scene; S.file = { id, name: scene.name }; S.ideaId = idea; S.dirty = false; S.side = -1; S.sel = null; S.swap = null; S.hist = []; S.redo = []; S.settings.last = id || (idea ? 'idea:' + idea : ''); saveSettings(); savedNote(id ? 'Saved in My clips' : ''); showPlayer(null); renderAll(); preview(); status(notes.length ? notes.join(' ') : say, notes.length ? 'bad' : cls);
+  await keepClip(); await loadModelsFor(raw); const { scene, notes } = checkScene(raw, S.models); if (!raw.units && S.settings.units) scene.units = S.settings.units; if (name) scene.name = name; if (!scene.name) scene.name = scene.title; letGo(); S.scene = scene; S.file = { id, name: scene.name }; S.ideaId = idea; S.dirty = false; S.side = -1; S.sel = null; S.swap = null; S.hist = []; S.redo = []; S.settings.last = id || (idea ? 'idea:' + idea : ''); saveSettings(); savedNote(id ? 'Saved in My clips' : ''); showPlayer(null); renderAll(); preview(); if (scene.lost) saidLost(); else status(notes.length ? notes.join(' ') : say, notes.length ? 'bad' : cls);
 }
+// Things that could not be opened stay in the clip, unseen, until they can.
+function saidLost() { const n = S.scene.lost.length; status(`${n === 1 ? 'One thing' : `${n} things`} in this clip can't be opened right now, so ${n === 1 ? 'it is' : 'they are'} left out. Nothing is lost.`, 'bad', ['Try again', async () => { const was = S.scene; status('Opening...'); await loadModelsFor(was); if (S.scene !== was) return; S.scene = checkScene(clone(was), S.models).scene; renderAll(); preview(); if (S.scene.lost) saidLost(); else { status('Everything is back.', 'ok'); autosave(); } }]); }
 // Every change goes through here: undo history, checking, redraw, saving. soft: from a slider or a text box, so the panels stay as they are.
 function edit(fn, { soft = false } = {}) {
   const now = Date.now(); if (!soft || now - S.lastEdit > 900) { S.hist.push(JSON.stringify(S.scene)); if (S.hist.length > 120) S.hist.shift(); } S.lastEdit = soft ? now : 0; S.redo = []; const next = clone(S.scene), was = S.scene; fn(next); if (next.name === was.title) next.name = next.title; const { scene, notes } = checkScene(next, S.models); S.scene = scene; status(notes.join(' '), notes.length ? 'bad' : ''); if (S.side >= scene.sides.length) S.side = -1; E.trial = null; showPlayer(null); if (soft) { drawPlan(); tools(); runBar(); } else renderAll(); preview(); autosave(); if (S.job && !S.told) { S.told = true; toast('The video being made stays as it was. This change is for the next one.', { ms: 6000 }); }
@@ -211,19 +213,21 @@ const PARTS = { window: { wall: 'left', y: 0.9, w: 0.9, h: 1.2, kind: 'window' }
 // Everything that adds comes through here, also a picture window that replaces add.js. When S.swap is set, it takes that thing's place.
 async function addThing(what) {
   const swap = S.swap; S.swap = null; if (S.step !== 'change') step('change'); if (what[0] === '@') { addPart(what); return; } if (what.startsWith('model:')) await loadModelsFor({ a: what }); if (swap && allThings(S.scene).some(t => t.id === swap)) { swapThing(swap, what); return; }
-  const at = freeSpot(S.scene, what, S.models, {}, 1, S.side), before = new Set(allThings(S.scene).map(t => t.id)); edit((s) => { const t = { what, ...at, ...extrasOf(what) }; if (S.side >= 0) s.sides[S.side].add.push(t); else s.things.push(t); if (s.title === 'My clip' && s.things.length === 1) s.name = s.title; }); const id = allThings(S.scene).find(t => !before.has(t.id))?.id; if (id) { const t = allThings(S.scene).find(q => q.id === id), to = blows(t) && !toWall(t, t.at, S.scene.place, S.models) && targetPoint(id); if (to) { S.lastEdit = Date.now(); const a = aimAt(t, to); Object.assign(t, { turn: a.turn ?? t.turn, tip: a.tip ?? t.tip, opts: { ...t.opts, ...a.opts } }); } carry(id, true); }
+  const at = freeSpot(S.scene, what, S.models, {}, 1, S.side), before = new Set(allThings(S.scene).map(t => t.id)); edit((s) => { const t = { what, ...extrasOf(what), ...at }; if (S.side >= 0) s.sides[S.side].add.push(t); else s.things.push(t); if (s.title === 'My clip' && s.things.length === 1) s.name = s.title; }); const id = allThings(S.scene).find(t => !before.has(t.id))?.id; if (id) { const t = allThings(S.scene).find(q => q.id === id), to = blows(t) && !toWall(t, t.at, S.scene.place, S.models) && targetPoint(id); if (to) { S.lastEdit = Date.now(); const a = aimAt(t, to); Object.assign(t, { turn: a.turn ?? t.turn, tip: a.tip ?? t.tip, opts: { ...t.opts, ...a.opts } }); } roomy(); carry(id, true); }
 }
+// Outdoors: something huge or tiny came in. The piece of yard grows with it, and the time fits how fast the wind gets past it.
+function roomy() { const s = S.scene, yard = yardFor(s, S.models); if (yard) s.place.size = yard; const t = windTime(s, S.models); if (t) s.time.run = t; }
 // where a new fan should blow: at the measuring point, else at someone, else at the middle of the room
 function targetPoint(but) { const s = S.scene, D = E.preview?.sides[0]?.b; if (SPOT.includes(s.measure.what) && Array.isArray(s.measure.at)) return s.measure.at; const who = allThings(s).find(t => t.id !== but && t.id === s.measure.at) || allThings(s).find(t => t.what === 'person' && !t.hide); if (who) return [who.at[0], (who.y || 0) + (who.opts?.pose === 'lie' ? 0.75 : who.opts?.pose === 'sit' ? 1.15 : 1.4), who.at[1]]; return s.place.type === 'room' && D ? [s.place.size[0] / 2, 1.1, s.place.size[2] / 2] : null; }
 // The same place, the same role in the comparison, another thing. The words follow.
 function swapThing(id, what, all = false) {
   const s0 = S.scene, old = allThings(s0).find(t => t.id === id); if (!old || old.what === what) return; const next = { what, label: '' }, name = inSentence(next), twins = allThings(s0).filter(t => t.what === old.what && t.id !== id).map(t => t.id), ids = new Set(all ? [id, ...twins] : [id]), lifted = s0.sides.some(q => q.change[id]?.y !== undefined), changed = [];
   edit((s) => {
-    for (const t of allThings(s)) if (ids.has(t.id)) { const floats = t.y !== null && !lifted; for (const k of ['opts', 'heat', 'label', 'color', 'finish', 'fill']) delete t[k]; Object.assign(t, { what, size: 1, tip: 0, roll: 0, smoke: 0, y: floats ? null : t.y }, extrasOf(what)); if (s.place.type === 'room') { const w = toWall({ ...t, opts: {} }, t.at, s.place, S.models); if (w) Object.assign(t, w); } }
+    for (const t of allThings(s)) if (ids.has(t.id)) { const floats = t.y !== null && !lifted; for (const k of ['opts', 'heat', 'label', 'color', 'finish', 'fill']) delete t[k]; Object.assign(t, { what, size: 1, tip: 0, roll: 0, smoke: 0, y: floats ? null : t.y }, extrasOf(what)); if (s.place.type === 'room') { const w = toWall({ ...t, opts: {} }, t.at, s.place, S.models), up = mountOf(what)?.at === 'ceiling' && freeSpot(s, what, S.models).y; if (w) Object.assign(t, w); if (up) t.y = up; } }
     for (const q of s.sides) for (const [k, c] of Object.entries(q.change)) if (ids.has(k)) { for (const f of ['opts', 'heat', 'color', 'finish', 'size', 'smoke']) delete c[f]; if (!Object.keys(c).length) delete q.change[k]; }
     for (const p of s.stickers || []) if (ids.has(p.on)) delete p.point;
     const say = (o, k) => { const w = swapWords(o[k], old, name); if (w !== o[k]) { o[k] = w; changed.push(w); } }; for (const k of ['title', 'question', 'note', 'result']) say(s, k); say(s.measure, 'say'); s.sides.forEach(q => say(q, 'label')); (s.beats || []).forEach(b => say(b, 'text'));
-  }); S.sel = id; hands.sel = id; renderPanels(); toast(`Swapped the ${inSentence(old)} for ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}.${changed.length ? ' The words changed too.' : ''}`, { action: !all && twins.length ? [`Swap the other ${twins.length === 1 ? 'one' : twins.length} too`, () => { for (const t of twins) if (allThings(S.scene).find(q => q.id === t)?.what !== what) { undo(); swapThing(id, what, true); break; } }] : ['Undo', undo] });
+  }); roomy(); S.sel = id; hands.sel = id; renderPanels(); toast(`Swapped the ${inSentence(old)} for ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}.${changed.length ? ' The words changed too.' : ''}`, { action: !all && twins.length ? [`Swap the other ${twins.length === 1 ? 'one' : twins.length} too`, () => { for (const t of twins) if (allThings(S.scene).find(q => q.id === t)?.what !== what) { undo(); swapThing(id, what, true); break; } }] : ['Undo', undo] });
 }
 const startSwap = (id) => { S.swap = id; addSomething(app); };
 // a measuring point, a window, a door, a hole, or something on top of the picture

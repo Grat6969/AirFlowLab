@@ -14,6 +14,7 @@ import { KIND, OBJ, OBJ_STRIDE, dirFrom } from './scenario.js';
 const NU_AIR = 1.5e-5, ALPHA_AIR = 2.2e-5, RHO_CP = 1.2 * 1005;
 const U_LB_MAX = 0.07; // fastest air in lattice units (keeps Mach number low)
 const WG = 64;
+export const MAX_SPOTS = 12, SPOT_CELLS = 125; // places where the air is measured, and air cells looked at for each
 
 const COMMON = /* wgsl */`
 struct Params {
@@ -396,15 +397,25 @@ export class Solver {
     for (let k = 0; k < want; k++) list.push(fluid[Math.floor(k * step)]);
     this.roomSlice = [roomStart, list.length];
     this.fluidCells = fluid;
-    this.sampleCount = list.length;
-    this.listBuf = mk(list.length * 4, S.STORAGE | S.COPY_DST);
+    this.spotStart = this.sampleCount = list.length; this.spotSlices = []; const room4 = list.length + MAX_SPOTS * SPOT_CELLS;  // the spots go at the end, so they can move without starting the air again
+    this.listBuf = mk(room4 * 4, S.STORAGE | S.COPY_DST);
     d.queue.writeBuffer(this.listBuf, 0, new Uint32Array(list));
-    this.sampleOut = mk(list.length * 16, S.STORAGE | S.COPY_SRC);
+    this.sampleOut = mk(room4 * 16, S.STORAGE | S.COPY_SRC);
     this.countBuf = mk(16, S.UNIFORM | S.COPY_DST);
     d.queue.writeBuffer(this.countBuf, 0, new Uint32Array([list.length, 0, 0, 0]));
     this.sampleBG = bg(this.samplePipe, [this.paramBuf, this.mac, this.listBuf, this.sampleOut, this.countBuf]);
     this.readBufs = [];
     this.list = list;
+  }
+
+  // Measure the air at these places, { id, at: [x, y, z] in metres } each: the free cells within `radius` of it
+  // (or the nearest one). Can be called at any time; the air just goes on.
+  setSpots(points, radius = 0.1) {
+    const { nx, ny, nz, dx, flags } = this.grid, cells = []; this.spotSlices = points.slice(0, MAX_SPOTS).map(({ id, at: p }) => {
+      const near = []; for (let R = radius; !near.length && R < 0.6; R += dx) { const a = p.map((v, q) => Math.max(1, Math.floor((v - R) / dx) + 1)), b = p.map((v, q) => Math.min([nx, ny, nz][q] - 2, Math.floor((v + R) / dx) + 1)); for (let k = a[2]; k <= b[2]; k++) for (let j = a[1]; j <= b[1]; j++) for (let i = a[0]; i <= b[0]; i++) { const c = i + nx * (j + ny * k), far = Math.hypot((i - 0.5) * dx - p[0], (j - 0.5) * dx - p[1], (k - 0.5) * dx - p[2]); if ((flags[c] & 15) === KIND.FLUID && far <= Math.max(R, 0.9 * dx)) near.push([far, c]); } }
+      near.sort((q, r) => q[0] - r[0]); const at = this.spotStart + cells.length; cells.push(...near.slice(0, SPOT_CELLS).map(q => q[1])); return { id, from: at, to: this.spotStart + cells.length };
+    });
+    if (cells.length) this.device.queue.writeBuffer(this.listBuf, this.spotStart * 4, new Uint32Array(cells)); this.sampleCount = this.spotStart + cells.length; this.device.queue.writeBuffer(this.countBuf, 0, new Uint32Array([this.sampleCount, 0, 0, 0]));
   }
 
   reset() {
@@ -467,7 +478,8 @@ export class Solver {
     if (this.destroyed) return null;
     const d = this.device;
     let rb = this.readBufs.pop();
-    if (!rb) rb = d.createBuffer({ size: this.sampleCount * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    if (!rb) rb = d.createBuffer({ size: (this.spotStart + MAX_SPOTS * SPOT_CELLS) * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const spots = this.spotSlices;
     const enc = d.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(this.samplePipe); pass.setBindGroup(0, this.sampleBG);
@@ -480,7 +492,7 @@ export class Solver {
     const data = new Float32Array(rb.getMappedRange().slice(0));
     rb.unmap();
     this.readBufs.push(rb);
-    return { data, time: at };
+    return { data, time: at, spots };
   }
 
   destroy() {

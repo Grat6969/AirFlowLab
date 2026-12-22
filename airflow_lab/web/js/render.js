@@ -26,7 +26,7 @@ struct View {
   dims: vec4u,       // nx, ny, nz, n
   grid: vec4f,       // dx, velScale, mode (0 speed, 1 temperature), opacity
   range: vec4f,      // speedMax, tMin, tMax, steps this frame
-  misc: vec4f,       // frame, particle trail, particle count, pad
+  misc: vec4f,       // frame, particle trail, particle count, how solid particles are (1 = as drawn)
 };
 @group(0) @binding(0) var<uniform> V: View;
 `;
@@ -153,7 +153,8 @@ struct POut { @builtin(position) pos: vec4f, @location(0) col: vec4f };
     col = coolwarm((T - V.range.y) / max(V.range.z - V.range.y, 0.01));
   }
   let fade = min(p.w / 20.0, 1.0);
-  o.col = vec4f(col, select(0.15, 0.9, end == 1u) * fade);
+  let a = select(0.15, 0.9, end == 1u) * fade;
+  o.col = vec4f(col, 1.0 - pow(1.0 - a, V.misc.w));
   return o;
 }
 @fragment fn fs(i: POut) -> @location(0) vec4f { return vec4f(i.col.rgb * i.col.a, i.col.a); }
@@ -177,9 +178,12 @@ function mul(a, b) { // column-major 4x4: a * b
   return o;
 }
 
+const FOV = 0.8;
 const rgba = (r, g, b, a = 255) => (r | (g << 8) | (b << 16) | (a << 24)) >>> 0;
 const KIND_COL = { bed: [104, 118, 168], desk: [140, 104, 72], dresser: [130, 96, 70], couch: [96, 120, 110], wardrobe: [120, 90, 66], nightstand: [140, 108, 80], other: [130, 130, 136] };
 const PART_COL = [[232, 186, 156], [214, 164, 134], [224, 176, 146], [204, 154, 126]];
+
+export const MAX_DOTS = 100000, DOTS = 40000, SOLID = 0.6; // most particles there can be; how many and how solid unless someone says otherwise
 
 export class View {
   constructor(gpu, canvas) {
@@ -188,7 +192,7 @@ export class View {
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device: this.device, format: this.format, alphaMode: 'opaque' });
     this.cam = { yaw: -0.75, pitch: 0.55, dist: 7, target: [2, 1, 2] };
-    this.opts = { mode: 'speed', speedMax: 1.5, tMin: 20, tMax: 32, slices: { x: null, y: 1.0, z: null }, sliceOpacity: 0.75, particles: true, particleCount: 40000, trail: 6 };
+    this.opts = { mode: 'speed', speedMax: 1.5, tMin: 20, tMax: 32, slices: { x: null, y: 1.0, z: null }, sliceOpacity: 0.75, dots: DOTS, solid: SOLID, trail: 6 };
     this.frame = 0;
     const d = this.device;
     this.viewBuf = d.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -230,8 +234,9 @@ export class View {
     const R = scen.room;
     this.cam.target = [R.width / 2, R.height * 0.35, R.depth / 2];
     if (!this.camSet) { this.cam.dist = Math.max(R.width, R.depth, R.height) * 1.6; this.camSet = true; }
-    // surface voxels of everything solid or special
-    const inst = [];
+    // surface voxels of everything solid or special. The fifth number says whose they are: 1 + the thing's place in the list, -1 - which person
+    const inst = []; const people = scen.objects.map((o, i) => [o, i]).filter(([o]) => o.type === 'person').map(([, i]) => i);
+    this.ids = scen.objects.map(o => o.id); this.tagOf = (id) => (id === '__you' ? -1 : people.includes(this.ids.indexOf(id)) ? -2 - people.indexOf(this.ids.indexOf(id)) : 1 + this.ids.indexOf(id));
     const idx = (i, j, k) => i + nx * (j + ny * k);
     const objOf = (c) => (flags[c] >> 4);
     for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
@@ -258,7 +263,7 @@ export class View {
         if ((km === KIND.FLUID && !(flags[m] >> 4 && kd === KIND.FLUID)) || km === KIND.WALL) { surface = true; break; }
       }
       if (!surface && kd !== KIND.FLUID) continue;
-      inst.push([(i - 0.5) * dx, (j - 0.5) * dx, (k - 0.5) * dx, rgba(col[0], col[1], col[2])]);
+      inst.push([(i - 0.5) * dx, (j - 0.5) * dx, (k - 0.5) * dx, rgba(col[0], col[1], col[2]), kd === KIND.BODY ? -1 - ((ob - 1) >> 2) : owner[c] + 1]);
     }
     // inlets and outlets on the walls themselves
     for (let c = 0; c < g.n; c++) {
@@ -266,13 +271,11 @@ export class View {
       const i = c % nx, j = Math.floor(c / nx) % ny, k = Math.floor(c / (nx * ny));
       if (i > 0 && j > 0 && k > 0 && i < nx - 1 && j < ny - 1 && k < nz - 1) continue;
       const col = kd === KIND.INLET ? [60, 200, 230] : [90, 200, 120];
-      inst.push([(i - 0.5) * dx, (j - 0.5) * dx, (k - 0.5) * dx, rgba(...col)]);
+      inst.push([(i - 0.5) * dx, (j - 0.5) * dx, (k - 0.5) * dx, rgba(...col), owner[c] + 1]);
     }
-    const ib = new ArrayBuffer(Math.max(1, inst.length) * 16); const f = new Float32Array(ib), u = new Uint32Array(ib);
-    inst.forEach((v, k) => { f[4 * k] = v[0]; f[4 * k + 1] = v[1]; f[4 * k + 2] = v[2]; u[4 * k + 3] = v[3]; });
     this.voxBuf?.destroy();
-    this.voxBuf = d.createBuffer({ size: ib.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    d.queue.writeBuffer(this.voxBuf, 0, ib); this.voxCount = inst.length;
+    this.voxBuf = d.createBuffer({ size: Math.max(1, inst.length) * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    this.voxCount = inst.length; this.inst = inst; this.held = null; this.writeVoxels(inst);
     // room lines
     const L = [];
     const line = (a, b, c) => L.push(...a, ...c, ...b, ...c);
@@ -293,14 +296,14 @@ export class View {
     this.spawnBuf?.destroy(); this.partBuf?.destroy();
     this.spawnBuf = d.createBuffer({ size: spawn.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     d.queue.writeBuffer(this.spawnBuf, 0, spawn);
-    const np = this.opts.particleCount;
+    const np = MAX_DOTS;
     const pd = new Float32Array(np * 8);
     for (let k = 0; k < np; k++) {
       const s = spawn[Math.floor(Math.random() * spawn.length)];
       pd[8 * k] = s % nx + Math.random(); pd[8 * k + 1] = Math.floor(s / nx) % ny + Math.random(); pd[8 * k + 2] = Math.floor(s / (nx * ny)) + Math.random(); pd[8 * k + 3] = Math.random() * 200;
     }
     this.partBuf = d.createBuffer({ size: pd.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    d.queue.writeBuffer(this.partBuf, 0, pd); this.partCount = np;
+    d.queue.writeBuffer(this.partBuf, 0, pd);
     const bg = (pipe, bufs) => d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: bufs.map((b, k) => ({ binding: k, resource: { buffer: b } })) });
     this.sliceBG = bg(this.slicePipe, [this.viewBuf, solver.mac, solver.flags]);
     this.stepBG = bg(this.partStep, [this.viewBuf, solver.mac, solver.flags, this.partBuf, this.spawnBuf]);
@@ -308,6 +311,18 @@ export class View {
     this.voxBG = d.createBindGroup({ layout: this.voxPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.viewBuf } }] });
     this.lineBG = d.createBindGroup({ layout: this.linePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.viewBuf } }] });
   }
+
+  // ---------- a thing that is being dragged: its blocks go along, the air follows once it is let go ----------
+  writeVoxels(list, at = 0) {
+    if (!list.length) return; const ib = new ArrayBuffer(list.length * 16), f = new Float32Array(ib), u = new Uint32Array(ib);
+    list.forEach((v, k) => { f[4 * k] = v[0]; f[4 * k + 1] = v[1]; f[4 * k + 2] = v[2]; u[4 * k + 3] = v[3]; }); this.device.queue.writeBuffer(this.voxBuf, at * 16, ib);
+  }
+  // from, to: where its middle was and is now [x, y, z]; turn: degrees it was turned by
+  carry(id, from, to, turn = 0) {
+    if (!this.inst) return; const tag = this.tagOf(id); if (this.held?.tag !== tag) { const rest = this.inst.filter(v => v[4] !== tag), mine = this.inst.filter(v => v[4] === tag); this.held = { tag, mine, at: rest.length }; this.writeVoxels(rest); }
+    const a = turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); this.writeVoxels(this.held.mine.map(v => { const x = v[0] - from[0], z = v[2] - from[2]; return [to[0] + c * x + s * z, v[1] - from[1] + to[1], to[2] - s * x + c * z, v[3]]; }), this.held.at);
+  }
+  putBack() { if (this.held) { this.held = null; this.writeVoxels(this.inst); } }
 
   sliceQuads() {
     const R = this.scen.room, s = this.opts.slices, v = [];
@@ -323,6 +338,14 @@ export class View {
     return [t[0] + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), t[1] + c.dist * Math.sin(c.pitch), t[2] + c.dist * Math.cos(c.pitch) * Math.cos(c.yaw)];
   }
 
+  // What the camera sees: screen place [x, y] (CSS pixels) of a point in the room, null behind the camera; and back: the line of sight through a pixel
+  camera(w, h) { const e = this.eye(); return { e, vp: mul(persp(FOV, w / h, 0.05, 100), lookAt(e, this.cam.target, [0, 1, 0])) }; }
+  project(p) { const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight; if (!cw || !ch) return null; const m = this.camera(cw, ch).vp, q = [0, 1, 3].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]); return q[2] > 0.02 ? [(q[0] / q[2] + 1) / 2 * cw, (1 - q[1] / q[2]) / 2 * ch] : null; }
+  ray(x, y) {
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight, o = this.eye(), t = this.cam.target, unit = (v) => { const l = Math.hypot(...v) || 1; return v.map(q => q / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const f = unit(t.map((v, a) => v - o[a])), r = unit(cross(f, [0, 1, 0])), u = cross(r, f), k = Math.tan(FOV / 2), sx = (2 * x / cw - 1) * k * cw / ch, sy = (1 - 2 * y / ch) * k; return { o, d: unit(f.map((v, a) => v + r[a] * sx + u[a] * sy)), f };
+  }
+
   draw(stepsThisFrame, target = null) {
     if (!this.solver) return;
     const d = this.device, cv = this.canvas;
@@ -333,8 +356,7 @@ export class View {
       this.depthTex?.destroy();
       this.depthTex = d.createTexture({ size: [w, h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
     }
-    const e = this.eye();
-    const vp = mul(persp(0.8, w / h, 0.05, 100), lookAt(e, this.cam.target, [0, 1, 0]));
+    const { e, vp } = this.camera(w, h);
     const buf = new ArrayBuffer(176); const f = new Float32Array(buf), u = new Uint32Array(buf);
     f.set(vp, 0); f.set([...e, 1], 16);
     const g = this.grid;
@@ -342,14 +364,15 @@ export class View {
     const o = this.opts;
     f.set([g.dx, this.solver.velScale, o.mode === 'speed' ? 0 : 1, o.sliceOpacity], 24);
     f.set([o.speedMax, o.tMin, o.tMax, stepsThisFrame], 28);
-    f.set([this.frame++, o.trail, this.partCount, 0], 32);
+    const dots = Math.min(MAX_DOTS, Math.max(0, Math.round(o.dots)));
+    f.set([this.frame++, o.trail, dots, Math.min(40, o.solid / Math.max(1 - o.solid, 1e-3) * (1 - SOLID) / SOLID)], 32);
     d.queue.writeBuffer(this.viewBuf, 0, buf);
     const sq = this.sliceQuads();
     if (sq.length) d.queue.writeBuffer(this.sliceBuf, 0, sq);
     const enc = d.createCommandEncoder();
-    if (o.particles) {
+    if (dots) {
       const cp = enc.beginComputePass();
-      cp.setPipeline(this.partStep); cp.setBindGroup(0, this.stepBG); cp.dispatchWorkgroups(Math.ceil(this.partCount / 64));
+      cp.setPipeline(this.partStep); cp.setBindGroup(0, this.stepBG); cp.dispatchWorkgroups(Math.ceil(dots / 64));
       cp.end();
     }
     const pass = enc.beginRenderPass({
@@ -359,7 +382,7 @@ export class View {
     if (this.voxCount) { pass.setPipeline(this.voxPipe); pass.setBindGroup(0, this.voxBG); pass.setVertexBuffer(0, this.voxBuf); pass.draw(36, this.voxCount); }
     pass.setPipeline(this.linePipe); pass.setBindGroup(0, this.lineBG); pass.setVertexBuffer(0, this.lineBuf); pass.draw(this.lineCount);
     if (sq.length) { pass.setPipeline(this.slicePipe); pass.setBindGroup(0, this.sliceBG); pass.setVertexBuffer(0, this.sliceBuf); pass.draw(sq.length / 3); }
-    if (o.particles) { pass.setPipeline(this.partPipe); pass.setBindGroup(0, this.partBG); pass.draw(this.partCount * 2); }
+    if (dots && o.solid > 0) { pass.setPipeline(this.partPipe); pass.setBindGroup(0, this.partBG); pass.draw(dots * 2); }
     pass.end();
     d.queue.submit([enc.finish()]);
   }

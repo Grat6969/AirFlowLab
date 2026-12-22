@@ -18,6 +18,11 @@ for (const [name, T] of Object.entries(THINGS)) { const m = buildThing(name, {})
 { // a rough clip gets filled in, and told about
   const { scene, notes } = checkScene({ title: 'x', things: [{ what: 'cow' }, { what: 'cow' }, { what: 'dragon' }], sides: [{ change: { nobody: { hide: true } } }] }); assert.equal(scene.things.length, 2); assert.notEqual(scene.things[0].id, scene.things[1].id); assert.equal(notes.length, 2); assert.equal(scene.place.type, 'room'); }
 { const { scene } = checkScene({ things: [{ id: 'c', what: 'cow' }], sides: [{ label: 'a', change: { c: { hide: true } } }, { label: 'b' }] }); assert.equal(sideOf(scene, 0).things.length, 0); assert.equal(sideOf(scene, 1).things.length, 1); }
+{ // a 3D model that can't be opened: left out of the picture, kept in the clip, back when it opens
+  const raw = { things: [{ id: 'fan', what: 'pedfan', at: [1, 1] }, { id: 'rex', what: 'model:@rex', at: [2, 2], turn: 90 }], sides: [{ label: 'a', change: { rex: { hide: true } } }, { label: 'b', add: [{ id: 'bee', what: 'model:@bee', at: [3, 1] }] }] }, cube = buildThing('block', {}).mesh;
+  const one = checkScene(raw); assert.deepEqual(one.scene.things.map(t => t.id), ['fan']); assert.equal(one.scene.lost.length, 2); assert.ok(one.notes.length === 2, one.notes.join(' ')); const two = checkScene(one.scene); assert.deepEqual(two.scene, one.scene, 'checking twice changes what is kept aside'); assert.deepEqual(two.notes, []);
+  const back = checkScene(two.scene, { '@rex': cube, '@bee': cube }).scene, want = checkScene(raw, { '@rex': cube, '@bee': cube }).scene; assert.deepEqual(back, want, 'something changed while it was away'); assert.equal(back.lost, undefined);
+}
 // everything that blows through a grille: draws in what it blows out, with the push of the real one
 for (const what of ['windowac', 'minisplit', 'heater', 'pctower', 'ufo']) for (const cells of [40000, 150000, 400000]) for (const turn of [0, 90, 200]) {
   const { scene } = checkScene({ place: { type: 'room', size: what === 'ufo' ? [12, 8, 12] : [5, 2.6, 4], air: 25 }, things: [{ id: 'd', what, at: what === 'ufo' ? [6, 6] : [2.5, 2], y: what === 'ufo' ? 4 : 1.2, turn, opts: what === 'ufo' ? { thrust: 15 } : {} }] }), b = buildSide(scene, 0, { cells }), v = b.air.vents[0], tag = `${what} at ${cells} cells, turned ${turn}`;

@@ -52,7 +52,7 @@ export function showValue(what, v, units, fine = false) {
   if (what === 'drag' || what === 'lift') { const f = toUnit.force(v, units), a = Math.abs(f); return r(f, a < 1 ? 2 : a < 20 ? 1 : 0) + (units === 'us' ? ' lb' : ' N'); } if (what === 'dragcoef') return r(v, 2); return r(v, 2);
 }
 export const SAY = { temp: 'air here', roomtemp: 'room average', speed: 'air speed here', smoke: 'as thick as at the source', escaped: 'of it got out', drag: 'of drag', dragrel: 'drag, first side = 100%', dragcoef: 'drag coefficient', lift: 'of lift', none: '' };
-export function clock(t, run) { if (run <= 12) return t.toFixed(run <= 3 ? 2 : 1) + ' s'; const s = Math.floor(t + 1e-6), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+export function clock(t, run) { if (run <= 12) return t.toFixed(run < 0.03 ? 4 : run < 0.3 ? 3 : run <= 3 ? 2 : 1) + ' s'; const s = Math.floor(t + 1e-6), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
 export function pace(run, clip) { const k = run / clip; return k >= 1.15 ? `${k >= 9.5 ? Math.round(k) : +k.toFixed(1)}× speed` : k <= 0.87 ? `${1 / k >= 9.5 ? Math.round(1 / k) : +(1 / k).toFixed(1)}× slow-mo` : 'real time'; }
 
 // ---------- layout ----------

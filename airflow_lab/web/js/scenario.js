@@ -188,7 +188,7 @@ export function buildGrid(scen, cat, dx) {
   const nx = nxi + 2, ny = nyi + 2, nz = nzi + 2, n = nx * ny * nz;
   const flags = new Uint32Array(n);
   const bodyInfo = new Uint32Array(n);
-  const owner = new Int32Array(n).fill(-1); // index into scen.objects for picking/display
+  const owner = new Int32Array(n).fill(-1); // index into scen.objects for picking/display; -1 nobody's, -2 and below: the chair of person 0, 1, ...
   const idx = (i, j, k) => i + nx * (j + ny * k);
   const warnings = [];
   // walls, floor, ceiling
@@ -280,7 +280,7 @@ export function buildGrid(scen, cat, dx) {
     if (o.type === 'box') fillBox([o.x, o.y + o.height / 2, o.z], [o.width / 2, o.height / 2, o.depth / 2], o.yaw, 0, set(KIND.SOLID, 0, oi));
   });
   const geoms = persons.map(p => bodyGeometry(scen, p));
-  geoms.forEach(g => g.extra.forEach(b => fillBox(b.c, b.h, b.yaw, 0, setIfFree(KIND.SOLID, 0, null))));
+  geoms.forEach((g, who) => g.extra.forEach(b => fillBox(b.c, b.h, b.yaw, 0, setIfFree(KIND.SOLID, 0, -2 - who))));  // the chair that comes with someone sitting: below -1 it is theirs
 
   // 2. Heat sources (air flows through them; heat goes into that air)
   scen.objects.forEach((o, oi) => {
