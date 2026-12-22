@@ -9,8 +9,9 @@
 - **My room: drag things in the 3D picture.** Fans, furniture, yourself, and windows, doors and ACs along the walls. The yellow dot turns, the arrow lifts, arrow keys nudge. The air follows when you let go.
 - **My room: Air speed here.** A spot that shows how fast and how warm the air is, live. Click where you want it, drag it around while the air goes on. Saved tests keep its numbers, and Claude can place spots too.
 - **Huge and tiny things fit.** The wind tunnel is now cut to the size of what is in it, down to an ant, and the time shown fits how fast the wind gets past. Outdoors the simulated piece of yard grows with what you put there. The app says so when something is too small for a room full of air to notice.
+- **Things stop at the walls** when you drag them, on both pages, instead of going halfway through. A fan still goes right into a window, and holding Alt in Clip Studio lets anything through.
 - **Library things go where they belong:** lamps hang from the ceiling, clocks, cabinets and sinks go to the wall and follow it when you drag them.
-- **Nothing gets lost.** When a thing's 3D model can't be opened (the library is still downloading, a file is missing), it stays in the clip and comes back when it can, instead of being dropped at the next change.
+- **Nothing gets lost.** When a thing's 3D model can't be opened (the library is still downloading, a file is missing), it stays in the clip and comes back when it can, instead of being dropped at the next change. A note under the picture says so, with a Try again button.
 - **Two more ready-made clips:** a Christmas tree over the radiator or across the room, and a hot truck on the highway with one window down or all four. The air in a closed cabin now starts out still instead of blowing with the wind.
 - After an update the app offers to show what is new. Also under Help > Updates.
 - Fixed: messages at the bottom covered the buttons, the °F and °C buttons in My style were cut off, long lines in My room ended in dots, the arrow back to the list of pages in Clip Studio did nothing, and "Check the numbers" said a result could be trusted when there was no number to check.

@@ -21,14 +21,16 @@ run the installer and start AirflowLab from the Start menu. Nothing else to inst
 - **Three steps**: 1 Your room, 2 How it feels, 3 Best spot for a fan. The yellow button is always the next step.
   **Set up my bedroom** asks five questions (size, bed, what you have, how warm, how you sleep) and builds the room.
 - **How it feels, in plain words**: dry or sweaty, and whether you feel the fan on your head, body, arms and legs
-  (still air, barely, light breeze, clear breeze, strong wind). The numbers are one click away.
+  (still air, faint breeze, light breeze, clear breeze, strong wind). The numbers are one click away.
 - **Best spot for a fan**: the app tries your fan in up to seven spots around you, runs a full simulation for each
   and ranks them. Nothing moves until you press Put it there.
 - **Test and save, then compare**: every setup runs from still air for the same time, so results are fair.
   Tick a few and press Compare to see the driest first.
-- **Floor plan**: drag things around, drag the white dot to turn them. Every setting also has an exact number.
-  Feet, inches, °F and mph by default; the °F/°C switch at the top changes both pages. Undo and Redo for everything.
-- **Views**: wind or warmth colors on a layer you move from floor to ceiling, and moving dots that follow the air.
+- **Move anything with the mouse**, in the 3D picture or on the floor plan: fans, furniture, windows, yourself. The yellow dot turns, the arrow
+  lifts, and things stop at the walls. Every setting also has an exact number.
+- **Air speed here**: put a measuring spot anywhere with a click and read how fast and how warm the air is, live. Drag it around while the air runs.
+- **Units**: feet, inches, °F and mph by default; the °F/°C switch at the top changes both pages. Undo and Redo for everything.
+- **Views**: wind or warmth colors on a layer you move from floor to ceiling, and moving dots that follow the air: the **Particles** button sets how many and how solid.
   Save any view as a picture.
 
 ## Clip Studio: videos for TikTok, Reels and Shorts
@@ -44,7 +46,7 @@ the last clip reopens by itself, and Undo is always at the top.
    arrows, sound, length. Click the title or the number right in the picture to change it. **Add something**: 68 real-size objects that work (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
    about 3,000 more ready-made things at their real size (animals, people, cars, planes, boats, furniture, food, buildings...;
    search them or browse 28 categories, see [the library](#the-library-of-ready-made-things)), and your own 3D models (STL, OBJ, PLY, GLB, including phone scans). Drag anything right in the picture: things, people,
-   windows, doors and the point where the air is measured. The yellow dot turns, the arrow lifts. **Live air** shows what it does while you move it.
+   windows, doors, arrows, emoji, name tags and the point where the air is measured. The yellow dot turns, the arrow lifts. **Moving air** shows what it does while you move it, **Particles** sets how many, how solid and how big.
 3. **Compare** up to four versions side by side. Change one thing per side.
 4. **Show** the air of the whole room (colored haze and up to 50,000 particles) or one sheet cut through it.
 5. **Quick look**, then **Check the numbers** (step 3): it works them out twice, rough and fine, and says whether the result holds.
