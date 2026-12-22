@@ -9,6 +9,7 @@ export const NEWS = [
     ['My room: drag things in the 3D picture', 'Fans, furniture, windows, yourself. The yellow dot turns, the arrow lifts.'],
     ['My room: air speed here', 'Add something > Air speed here, then click where you want to know it. It shows the speed and the warmth live, and you can drag it around while the air runs.'],
     ['Huge and tiny things', 'A ladybug, a moon rocket or a dinosaur in the yard: the place and the time now fit whatever you add. Lamps hang from the ceiling, clocks and cabinets go to the wall.'],
+    ['Two more ready-made clips', 'A Christmas tree over the radiator or across the room, and a hot truck on the highway with one window down or all four.'],
   ]],
 ];
 const list = (items) => h('ul', { class: 'news' }, items.map(([t, line]) => h('li', {}, h('b', {}, t), h('span', {}, line))));

@@ -39,7 +39,7 @@ any use with a cow in the living room, how much breeze does a shark block, which
 Three steps: **1 Pick an idea**, **2 Make it yours**, **3 Make the video**. The yellow button is always the next step,
 the last clip reopens by itself, and Undo is always at the top.
 
-1. **Pick**: 27 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
+1. **Pick**: 29 ready-made clips. Open one, change anything, or start with an empty room, a yard, a road or a wind tunnel.
 2. **Make it yours**: words, the place, what is compared, the air, the number, letters and colors, camera, captions and
    arrows, sound, length. Click the title or the number right in the picture to change it. **Add something**: 68 real-size objects that work (semi, school bus, hot air balloon, T. rex, UFO, fridge, toilet, fans, ACs, fires),
    about 3,000 more ready-made things at their real size (animals, people, cars, planes, boats, furniture, food, buildings...;

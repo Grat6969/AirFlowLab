@@ -11,8 +11,9 @@
 - **Huge and tiny things fit.** The wind tunnel is now cut to the size of what is in it, down to an ant, and the time shown fits how fast the wind gets past. Outdoors the simulated piece of yard grows with what you put there. The app says so when something is too small for a room full of air to notice.
 - **Library things go where they belong:** lamps hang from the ceiling, clocks, cabinets and sinks go to the wall and follow it when you drag them.
 - **Nothing gets lost.** When a thing's 3D model can't be opened (the library is still downloading, a file is missing), it stays in the clip and comes back when it can, instead of being dropped at the next change.
+- **Two more ready-made clips:** a Christmas tree over the radiator or across the room, and a hot truck on the highway with one window down or all four. The air in a closed cabin now starts out still instead of blowing with the wind.
 - After an update the app offers to show what is new. Also under Help > Updates.
-- Fixed: messages at the bottom covered the buttons, the °F and °C buttons in My style were cut off, long lines in My room ended in dots.
+- Fixed: messages at the bottom covered the buttons, the °F and °C buttons in My style were cut off, long lines in My room ended in dots, the arrow back to the list of pages in Clip Studio did nothing, and "Check the numbers" said a result could be trusted when there was no number to check.
 
 ## 0.4.0
 

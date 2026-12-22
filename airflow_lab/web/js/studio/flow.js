@@ -20,7 +20,7 @@
 // balance, what an AC breathes in, how hard its jet is helped along) is worked out on the
 // card too, at set steps, so work can be sent far ahead and the card never sits idle.
 //
-// grid: { nx, ny, nz, dx, cells, mats, T0, T, S, u0, nrm, forceList, bodies }
+// grid: { nx, ny, nz, dx, cells, mats, T0, T, S, u0, still, nrm, forceList, bodies }
 // A cell word: bits 0-17 links that meet a wall or an opening, 18-20 kind (a fluid cell
 // uses bit 20 for "touches an opening"), 21-30 material, 31 smooth wall next to it.
 
@@ -384,7 +384,7 @@ export class Flow {
     for (let o = 0; o < n; o += M) { const m = Math.min(M, n - o); for (let k = 0; k < m; k++) { buf[2 * k] = g.T ? g.T[o + k] : this.T0; buf[2 * k + 1] = g.S ? g.S[o + k] : 0; } for (const s of this.s) d.queue.writeBuffer(s, o * 8, buf, 0, 2 * m); }
     if (g.u0) {
       const fn = typeof g.u0 === 'function' ? g.u0 : null, inv = 1 / this.velScale, sz = g.nx * g.ny, u = fn ? null : g.u0.map(v => v * inv), v4 = new Float32Array(4 * Math.min(M, n));
-      for (let o = 0; o < n; o += M) { const m = Math.min(M, n - o); v4.fill(0); for (let k = 0; k < m; k++) { const c = o + k; if (((g.cells[c] >>> 18) & 3) === KIND.SOLID) continue; const w = fn ? fn(c % g.nx, Math.floor(c / g.nx) % g.ny, Math.floor(c / sz)).map(q => q * inv) : u; v4[4 * k] = w[0]; v4[4 * k + 1] = w[1]; v4[4 * k + 2] = w[2]; } d.queue.writeBuffer(this.vel, o * 16, v4, 0, 4 * m); }
+      for (let o = 0; o < n; o += M) { const m = Math.min(M, n - o); v4.fill(0); for (let k = 0; k < m; k++) { const c = o + k; if (((g.cells[c] >>> 18) & 3) === KIND.SOLID || g.still?.[c]) continue; const w = fn ? fn(c % g.nx, Math.floor(c / g.nx) % g.ny, Math.floor(c / sz)).map(q => q * inv) : u; v4[4 * k] = w[0]; v4[4 * k + 1] = w[1]; v4[4 * k + 2] = w[2]; } d.queue.writeBuffer(this.vel, o * 16, v4, 0, 4 * m); }
       this.run(this.cI, this.bI ||= this.bind(this.cI, this.vel, this.f[0]), this.groups);
     }
   }

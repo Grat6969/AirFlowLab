@@ -109,9 +109,20 @@ export const IDEAS = [
     show: { what: 'heat' }, measure: { what: 'roomtemp', say: 'room average', best: 'low' }, time: { run: 90, clip: 12 } } },
   { id: 'truck-windows', group: 'Real answers', scene: {
     title: 'Your truck is 140°F inside', question: 'Which windows cool it fastest?',
-    place: { type: 'outdoors', wind: 1.6, air: 35, floor: 'concrete', size: [9.6, 4.2, 5.4] }, things: [{ id: 'truck', what: 'pickup', at: [0, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#b23a32' } }],
+    place: { type: 'outdoors', wind: 1.6, air: 35, floor: 'concrete', size: [9.6, 4.2, 5.4] }, things: [{ id: 'truck', what: 'pickup', at: [0, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#dfe3e8' } }],
     sides: [{ label: 'Driver only' }, { label: 'Both fronts', change: { truck: { opts: { windows: 'front' } } } }, { label: 'Opposite corners', change: { truck: { opts: { windows: 'cross' } } } }, { label: 'All four', change: { truck: { opts: { windows: 'all' } } } }],
-    show: { what: 'heat', look: 'sheet', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
+    show: { what: 'heat', look: 'sheet', range: [35, 60], slice: { axis: 'z', at: 0.42 }, cut: true, camera: { zoom: 1.35 } }, measure: { what: 'temp', at: [-0.5, 1.5, 0.42], radius: 0.2, say: "air at the driver's head", best: 'low' }, time: { run: 45, clip: 12 }, note: 'Parked in a 3.5 mph breeze. Air only: hot seats and sun not included' } },
+  { id: 'truck-highway', group: 'Real answers', scene: {
+    title: 'Hot truck on the highway', question: 'One window down, or all four?',
+    place: { type: 'road', wind: 29, air: 38, size: [11, 4.2, 6] }, things: [{ id: 'truck', what: 'pickup', at: [-0.8, 0], turn: 270, opts: { hollow: true, windows: 'driver', cabin: 60, color: '#dfe3e8' } }],
+    sides: [{ label: "Driver's window" }, { label: 'All four', change: { truck: { opts: { windows: 'all' } } } }],
+    show: { what: 'heat', look: 'sheet', range: [38, 60], slice: { axis: 'y', at: 1.45 }, cut: true, layout: 'side', camera: { az: 90, el: 82, orbit: 0, zoom: 1.15 } }, measure: { what: 'temp', at: [-0.45, 1.4, 0], radius: 0.25, say: 'air at the back seat', best: 'low' }, time: { run: 3, clip: 12, warm: 0 }, note: 'Windows just opened at 65 mph. Air only: hot seats and sun not included' } },
+  { id: 'xmas-radiator', group: 'Real answers', scene: {
+    title: 'Christmas tree over the radiator?', question: 'Or across the room',
+    place: { type: 'room', size: [4.8, 2.6, 3.4], air: 16, floor: 'parquet' },
+    things: [{ id: 'rad', what: 'radiator', at: [0.14, 1.6], turn: 90, heat: { temp: 65 } }, { id: 'pane', what: 'block', label: 'Cold window', at: [0.03, 1.6], y: 0.95, turn: 90, opts: { w: 1.2, h: 1.2, d: 0.05, color: '#9cc3e6' }, heat: { temp: 6 } }, { id: 'tree', what: 'xmastree', at: [0.55, 1.6] }, { id: 'ball', what: 'block', label: 'Red ornament', at: [0.13, 1.68], y: 0.74, size: 0.5, opts: { shape: 'ball', w: 0.18, h: 0.18, d: 0.18, color: '#e5484d' } }, { id: 'dog', what: 'dog', at: [2.3, 2.3], turn: 300 }],
+    sides: [{ label: 'Over the radiator' }, { label: 'Across the room', change: { tree: { at: [3.9, 1.6] }, ball: { at: [3.48, 1.68] } } }],
+    show: { what: 'heat', camera: { az: 22 } }, measure: { what: 'temp', at: 'ball', say: 'air at the red ornament', best: 'low', radius: 0.08 }, time: { run: 90, clip: 12 }, note: 'Air only. Fire safety rule: keep a tree at least 3 ft from any heat source' } },
   { id: 'xmas-fireplace', group: 'Real answers', scene: {
     title: 'Christmas tree by the fireplace?', question: 'How hot does the top of the tree get',
     place: { type: 'room', size: [5.4, 2.7, 4], air: 21, floor: 'wood' },
