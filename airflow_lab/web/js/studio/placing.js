@@ -16,6 +16,13 @@ export const meshBox = (what, opts, models) => { const m = what.startsWith('mode
 // floor space of a thing seen from above, after turning: [x0, z0, x1, z1] around its own middle
 function ground(box, turn, size) { const a = turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), X = [], Z = []; for (const x of [box.lo[0], box.hi[0]]) for (const z of [box.lo[2], box.hi[2]]) { X.push((c * x + s * z) * size); Z.push((-s * x + c * z) * size); } return [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]; }
 
+// the same to the millimetre, from its real shape: a turned thing takes less room than a turned box around it
+function reach(t, models) {
+  const mesh = t.what.startsWith('model:') ? models?.[t.what.slice(6)] : buildThing(t.what, t.opts || {}).mesh; if (!mesh?.idx) return ground(meshBox(t.what, t.opts, models), t.turn || 0, t.size); const a = (t.turn || 0) * Math.PI / 180, c = Math.cos(a) * t.size, s = Math.sin(a) * t.size, out = [1e9, 1e9, -1e9, -1e9];
+  for (const p of mesh.parts) if (p.role !== 'zone' && p.role !== 'look') for (let i = p.start; i < p.start + p.count; i++) { const v = mesh.idx[i] * 3, x = c * mesh.pos[v] + s * mesh.pos[v + 2], z = c * mesh.pos[v + 2] - s * mesh.pos[v]; if (x < out[0]) out[0] = x; if (x > out[2]) out[2] = x; if (z < out[1]) out[1] = z; if (z > out[3]) out[3] = z; }
+  return out[0] < out[2] ? out : ground(meshBox(t.what, t.opts, models), t.turn || 0, t.size);
+}
+
 const allOf = (s) => [...s.things, ...s.sides.flatMap(q => q.add)];
 // where the things of a clip stand, in room metres: id -> { lo, hi } for every version that shows them
 export function boxes(scene, models) { return scene.sides.map((_, k) => { const set = layOut(scene, k, { models }), out = new Map(); for (const q of set.placed) out.set(q.t.id, { lo: q.box.lo.map((v, a) => v - set.D.off[a]), hi: q.box.hi.map((v, a) => v - set.D.off[a]), t: q.t }); return out; }); }
@@ -32,7 +39,7 @@ export function freeSpot(scene, what, models = {}, opts = {}, size = 1, side = -
 // While it is dragged through a room: a thing stops at the walls instead of going halfway through them. Not where
 // there is a window or a door (a fan belongs right in it), and not when it is longer than the room anyway.
 export function keepIn(t, at, place, models = {}) {
-  if (place.type !== 'room' || t.on || t.tip || t.roll || THINGS[t.what]?.hang) return at; const g = ground(meshBox(t.what, t.opts, models), t.turn || 0, t.size), [W, , D] = place.size, hole = (wall, v) => (place.openings || []).some(o => o.wall === wall && Math.abs(o.at - v) < o.w / 2);
+  if (place.type !== 'room' || t.on || t.tip || t.roll || THINGS[t.what]?.hang) return at; const g = reach(t, models), [W, , D] = place.size, hole = (wall, v) => (place.openings || []).some(o => o.wall === wall && Math.abs(o.at - v) < o.w / 2);
   const one = (v, lo, hi, L, a, b, along) => { const min = hole(a, along) ? 0 : -lo, max = L - (hole(b, along) ? 0 : hi); return round(min > max ? clamp(v, 0, L) : clamp(v, min, max)); }; return [one(at[0], g[0], g[2], W, 'left', 'right', at[1]), one(at[1], g[1], g[3], D, 'back', 'front', at[0])];
 }
 // While it is dragged: a thing with a back turns it to the wall it comes close to. Returns what to change on top of the new place, or null.
